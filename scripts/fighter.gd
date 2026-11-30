@@ -330,7 +330,7 @@ func _draw_warrior() -> void:
 		Mood.SAD: angle = 2.4
 	angle += lunge * 2.3
 	var hand := Vector2(-26, -118 + breath)
-	_poly([Vector2(-36, y0 + 10), Vector2(-24, y0 + 6), hand + Vector2(6, 4), hand + Vector2(-6, 4)], SKIN)
+	draw_line(Vector2(-30, y0 + 8), hand, SKIN, 11.0)
 	_xf(Transform2D(angle, hand))
 	draw_line(Vector2(0, 16), Vector2(0, -86), Color("#5a3d26"), 6.0)
 	var head := [Vector2(-2, -80), Vector2(-30, -98), Vector2(-36, -78), Vector2(-30, -58), Vector2(-2, -70)]
@@ -340,7 +340,7 @@ func _draw_warrior() -> void:
 	_xf()
 	_ellipse(hand, 8, 8, SKIN_DARK)
 	# แขนหน้า กำหมัด
-	_poly([Vector2(26, y0 + 6), Vector2(38, y0 + 10), Vector2(34, -72), Vector2(24, -74)], SKIN)
+	draw_line(Vector2(32, y0 + 8), Vector2(30, -74), SKIN, 11.0)
 	_ellipse(Vector2(30, -70), 8, 7, SKIN_DARK)
 
 
@@ -389,7 +389,7 @@ func _draw_priest() -> void:
 		Mood.SAD: angle = 0.8
 	angle -= lunge * 0.35
 	var hand := Vector2(32, -74 + breath)
-	_poly([Vector2(12, -108 + breath), Vector2(24, -104 + breath), hand + Vector2(6, 4), hand + Vector2(-8, 8)], robe)
+	draw_line(Vector2(18, -106 + breath), hand, robe, 11.0)
 	_xf(Transform2D(angle, hand))
 	draw_line(Vector2(0, 72), Vector2(0, -60), Color("#c9a24a"), 5.0)
 	_ellipse(Vector2(0, -74), 13 + lunge * 6, 13 + lunge * 6, Color(1, 0.95, 0.6, 0.35))
@@ -454,7 +454,7 @@ func _draw_archer() -> void:
 		draw_line(string_mid, bow_c + Vector2(26, 0), Color("#d9d2c0"), 2.0)
 		_poly([bow_c + Vector2(26, -4), bow_c + Vector2(34, 0), bow_c + Vector2(26, 4)], Color("#9aa4b1"))
 	# มือ
-	_poly([Vector2(14, y0 + 4), Vector2(22, y0 + 8), bow_c + Vector2(4, 4), bow_c + Vector2(-2, -4)], tunic)
+	draw_line(Vector2(18, y0 + 6), bow_c + Vector2(2, 0), tunic, 8.0)
 	_ellipse(bow_c + Vector2(2, 0), 5, 5, SKIN)
 	_ellipse(string_mid, 5, 5, SKIN)
 
@@ -499,7 +499,7 @@ func _draw_assassin() -> void:
 		if mood == Mood.SAD:
 			angle = 2.6
 		angle += lunge * (1.6 if side == 0 else 2.2)
-		_poly([Vector2(14 if side == 0 else -14, y0 + 6), Vector2(20 if side == 0 else -20, y0 + 10), hand + Vector2(3, 3), hand + Vector2(-3, -3)], cloth)
+		draw_line(Vector2(17 if side == 0 else -17, y0 + 8), hand, cloth, 8.0)
 		_xf(Transform2D(angle, hand))
 		_poly([Vector2(-2.5, -2), Vector2(2.5, -2), Vector2(0, -34)], Color("#dfe6ee"))
 		draw_rect(Rect2(-7, -3, 14, 3), Color("#8a8f9c"))
