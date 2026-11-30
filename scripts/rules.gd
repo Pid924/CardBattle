@@ -34,4 +34,4 @@ const HIGHER_CARD_STARTS := true
 
 ## ----- ข้อความ -----
 const SUIT_NAMES := ["โพธิ์ดำ", "โพธิ์แดง", "ดอกจิก", "ข้าวหลามตัด"]
-const PLAYER_NAMES := ["มิวมิว", "ปุยฝ้าย"]
+const PLAYER_NAMES := ["อัศวิน", "จอมเวท"]

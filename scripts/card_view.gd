@@ -13,6 +13,7 @@ var selected := false
 var highlight := false     ## ไฮไลต์คำใบ้
 var clickable := false
 var dim := false
+var is_new := false        ## ป้าย "ใหม่" สำหรับไพ่ที่เพิ่งจั่ว
 var _hover := false
 var _lift := 0.0
 
@@ -40,7 +41,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var off := Vector2(0, -_lift * 18.0)
+	var k := size.x / 82.0
+	var off := Vector2(0, -_lift * 18.0 * k)
 	var rect := Rect2(off, size)
 	var sb := StyleBoxFlat.new()
 	sb.set_corner_radius_all(10)
@@ -48,8 +50,8 @@ func _draw() -> void:
 	sb.shadow_size = 4 if _lift < 0.5 else 8
 	sb.shadow_offset = Vector2(0, 3)
 	if not face_up:
-		sb.bg_color = Color("#8e7dbe")
-		sb.border_color = Color.WHITE
+		sb.bg_color = Color("#2d3f73")
+		sb.border_color = Color("#e0b44a")
 		sb.set_border_width_all(4)
 		draw_style_box(sb, rect)
 		for i in 4:
@@ -71,15 +73,22 @@ func _draw() -> void:
 	var col := RED if card.suit in [GameState.Suit.HEART, GameState.Suit.DIAMOND] else DARK
 	var font := get_theme_default_font()
 	var txt := GameState.rank_text(card.rank)
-	draw_string(font, off + Vector2(8, 26), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
-	draw_suit(self, card.suit, off + Vector2(16, 40), 14, col)
-	draw_suit(self, card.suit, off + size / 2 + Vector2(0, 8), 34, col)
+	draw_string(font, off + Vector2(8, 26) * k, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(22 * k), col)
+	draw_suit(self, card.suit, off + Vector2(16, 40) * k, 14 * k, col)
+	draw_suit(self, card.suit, off + size / 2 + Vector2(0, 8) * k, 34 * k, col)
 	if card.rank == 1 or card.rank > 10:
-		draw_string(font, off + Vector2(0, size.y - 8), "(%d)" % card.rank, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 14, col.lerp(Color.WHITE, 0.3))
+		draw_string(font, off + Vector2(0, size.y - 8 * k), "(%d)" % card.rank, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8 * k, int(14 * k), col.lerp(Color.WHITE, 0.3))
+	if is_new:
+		var tag := Rect2(off + Vector2(size.x - 38 * k, -6 * k), Vector2(42, 20) * k)
+		var sbt := StyleBoxFlat.new()
+		sbt.bg_color = Color("#f0b429")
+		sbt.set_corner_radius_all(int(8 * k))
+		draw_style_box(sbt, tag)
+		draw_string(font, tag.position + Vector2(0, 15 * k), "ใหม่", HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, int(13 * k), Color("#2b1d00"))
 	if dim:
 		var sb2 := StyleBoxFlat.new()
 		sb2.set_corner_radius_all(10)
-		sb2.bg_color = Color(1, 1, 1, 0.45)
+		sb2.bg_color = Color(0.08, 0.09, 0.16, 0.38)
 		draw_style_box(sb2, rect)
 
 
