@@ -15,22 +15,48 @@ func C(s: int, r: int) -> Dictionary:
 func _init() -> void:
 	var S := GameState.Suit
 	var e := GameState.evaluate([C(S.SPADE, 7), C(S.HEART, 9), C(S.CLUB, 13)])
-	check(e.valid and e.sum == 29 and e.damage == 29, "7+9+K = 29 valid")
-	check(not GameState.evaluate([C(0, 1), C(1, 2), C(2, 4)]).valid, "7 invalid")
+	check(e.valid and e.damage == 29, "7+9+K(13) = 29 got %d" % e.damage)
+	e = GameState.evaluate([C(S.SPADE, 13), C(S.HEART, 13), C(S.CLUB, 9)])
+	check(e.valid and e.damage == 29 and e.values == [10, 10, 9], "K K 9 -> K=10 => 29 got %d %s" % [e.damage, e.values])
+	e = GameState.evaluate([C(S.SPADE, 1), C(S.HEART, 7), C(S.CLUB, 13)])
+	check(e.valid and e.damage == 19, "A+7+K -> 2+7+10 = 19 got %d" % e.damage)
+	check(not GameState.evaluate([C(0, 2), C(1, 2), C(2, 3)]).valid, "2+2+3 = 7 invalid")
+	e = GameState.evaluate([C(0, 1), C(1, 4), C(2, 4)])
+	check(e.valid and e.damage == 9, "A+4+4: A=1 -> 9 got %d" % e.damage)
 	e = GameState.evaluate([C(S.SPADE, 7), C(S.SPADE, 9), C(S.SPADE, 13)])
 	check(e.damage == 32, "spade 29 -> 32 got %d" % e.damage)
-	e = GameState.evaluate([C(S.SPADE, 2), C(S.SPADE, 3), C(S.SPADE, 13)])
-	check(e.damage == 20, "spade 18 -> 20 got %d" % e.damage)
 	e = GameState.evaluate([C(S.HEART, 7), C(S.HEART, 9), C(S.HEART, 13)])
 	check(e.self_heal == 5, "heart heal 5 got %d" % e.self_heal)
+	# ตอง = 30 + ค่า
+	check(GameState.evaluate([C(0, 1), C(1, 1), C(2, 1)]).damage == 31, "AAA 31")
+	check(GameState.evaluate([C(0, 6), C(1, 6), C(2, 6)]).damage == 36, "666 36")
+	check(GameState.evaluate([C(0, 13), C(1, 13), C(2, 13)]).damage == 43, "KKK 43")
+	check(GameState.evaluate([C(0, 2), C(1, 2), C(2, 2)]).valid, "222 always valid")
+	# เรียง
 	e = GameState.evaluate([C(S.SPADE, 5), C(S.HEART, 6), C(S.CLUB, 7)])
-	check(e.valid and e.straight and e.self_heal == 5, "straight heal")
-	check(GameState.evaluate([C(0, 1), C(1, 2), C(2, 3)]).straight, "A23 straight")
+	check(e.valid and e.straight and e.self_heal == 5, "5-6-7 = 18 straight heal")
+	e = GameState.evaluate([C(0, 3), C(1, 4), C(2, 5)])
+	check(not e.valid and e.straight_redraw, "3-4-5 = 12 -> redraw allowed")
+	e = GameState.evaluate([C(0, 11), C(1, 12), C(2, 13)])
+	check(not e.valid and e.straight_redraw, "J-Q-K no 8/9 -> redraw")
+	e = GameState.evaluate([C(0, 1), C(1, 2), C(2, 3)])
+	check(e.valid and e.sum == 8 and e.straight, "A-2-3 with A=3 -> 8 got %d" % e.sum)
 	check(not GameState.evaluate([C(0, 12), C(1, 13), C(2, 1)]).straight, "QKA not straight")
-	e = GameState.evaluate([C(S.SPADE, 6), C(S.HEART, 6), C(S.CLUB, 6)])
-	check(e.triple and e.damage == 23, "triple 18 -> 23 got %d" % e.damage)
+	check(not GameState.evaluate([C(0, 2), C(1, 2), C(2, 3)]).straight_redraw, "non-straight can't redraw")
 	e = GameState.evaluate([C(S.SPADE, 5), C(S.SPADE, 6), C(S.SPADE, 7)])
 	check(e.damage == 20 and e.self_heal == 5, "spade straight")
+
+	# ทิ้งไพ่เรียงแล้วจั่วใหม่ ไม่เสียเทิร์น
+	var g2 := GameState.new()
+	g2.setup(3)
+	g2.phase = GameState.Phase.ATTACK
+	var hand_before: Array = [C(0, 3), C(1, 4), C(2, 5), C(3, 9), C(0, 9), C(1, 9), C(2, 9)]
+	g2.hands[g2.current] = hand_before
+	g2.draw_pile = g2.draw_pile.filter(func(c): return not (c in hand_before or c in g2.hands[1 - g2.current]))
+	g2.discard_pile = g2.discard_pile.filter(func(c): return not (c in hand_before or c in g2.hands[1 - g2.current]))
+	var who := g2.current
+	check(g2.redraw_straight([0, 1, 2]), "redraw straight ok")
+	check(g2.current == who and g2.phase == GameState.Phase.ATTACK and g2.hands[who].size() == 7, "still my attack phase after redraw")
 
 	# ดอกจิกที่มีไพ่สูงสุดเท่ากัน -> ต้องให้เลือก
 	var gs := GameState.new()
@@ -57,6 +83,7 @@ func _init() -> void:
 	var skips := 0
 	var attacks := 0
 	var wins := [0, 0]
+	var st_redraws := 0
 	for g in games:
 		gs = GameState.new()
 		gs.setup(g)
@@ -66,6 +93,14 @@ func _init() -> void:
 			check(gs.hands[gs.current].size() == 7, "hand 7 at turn start")
 			gs.discard_cards(Bot.choose_discard(gs.hands[gs.current]))
 			var combo := Bot.best_attack(gs.hands[gs.current])
+			var redraws := 0
+			while combo.is_empty() and redraws < 20:
+				var st := GameState.find_straight_redraws(gs.hands[gs.current])
+				if st.is_empty():
+					break
+				check(gs.redraw_straight(st[0]), "redraw in sim")
+				redraws += 1
+				combo = Bot.best_attack(gs.hands[gs.current])
 			if combo.is_empty():
 				check(gs.give_up_hand(), "give up allowed")
 			else:
@@ -83,12 +118,13 @@ func _init() -> void:
 			max_turns = max(max_turns, gs.turn_number)
 			reshuffles += gs.reshuffles
 			skips += gs.skips[0] + gs.skips[1]
+			st_redraws += gs.straight_redraws
 			wins[gs.winner] += 1
 	check(finished == games, "all games finish (%d)" % finished)
-	print("STATS games=%d avg_turns=%.1f max_turns=%d avg_reshuffles=%.2f skip_rate=%.1f%% avg_damage_per_attack=?" % [
+	print("STATS games=%d avg_turns=%.1f max_turns=%d avg_reshuffles=%.2f skip_rate=%.1f%%" % [
 		games, float(total_turns) / finished, max_turns, float(reshuffles) / finished,
 		100.0 * skips / max(1, skips + attacks)])
-	print("wins P1=%d P2=%d" % wins)
+	print("wins P1=%d P2=%d  straight_redraws/game=%.2f" % [wins[0], wins[1], float(st_redraws) / finished])
 
 	# โอกาสที่มือ 7 ใบสุ่ม ๆ ไม่มีชุดโจมตีเลย
 	var none := 0

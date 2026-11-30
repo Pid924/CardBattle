@@ -17,6 +17,7 @@ var rng := RandomNumberGenerator.new()
 var log_lines: Array = []
 var reshuffles := 0          ## สถิติ: สับกองทิ้งกี่ครั้ง
 var skips: Array = [0, 0]    ## สถิติ: ข้ามเทิร์นเพราะไม่มีชุดกี่ครั้ง
+var straight_redraws := 0    ## สถิติ: ทิ้งไพ่เรียงจั่วใหม่กี่ครั้ง
 
 
 # ---------- การ์ด ----------
@@ -152,43 +153,73 @@ func discard_cards(indices: Array) -> bool:
 	return true
 
 
+## ค่าที่ไพ่ใบนี้ใช้ได้ (A = 1/2/3, J = 10/11, Q = 10/12, K = 10/13)
+static func card_values(rank: int) -> Array:
+	match rank:
+		1: return Rules.ACE_VALUES
+		11: return Rules.JACK_VALUES
+		12: return Rules.QUEEN_VALUES
+		13: return Rules.KING_VALUES
+	return [rank]
+
+
 ## วิเคราะห์ไพ่ 3 ใบ
+## valid = โจมตีได้, values = ค่าที่ใช้จริงของแต่ละใบ, straight_redraw = เรียงแต่ไม่ลงท้าย 8/9 (ทิ้งจั่วใหม่ได้)
 static func evaluate(cards: Array) -> Dictionary:
-	var r := {"valid": false, "sum": 0, "flush_suit": -1, "straight": false,
-		"triple": false, "damage": 0, "self_heal": 0, "notes": []}
+	var r := {"valid": false, "sum": 0, "values": [], "flush_suit": -1, "straight": false,
+		"triple": false, "damage": 0, "self_heal": 0, "notes": [], "straight_redraw": false}
 	if cards.size() != Rules.ATTACK_CARDS:
 		return r
-	var total := 0
 	var ranks: Array = []
 	for c in cards:
-		total += c.rank
 		ranks.append(c.rank)
-	ranks.sort()
-	r.sum = total
-	r.valid = (total % 10) in Rules.VALID_LAST_DIGITS
+	var sorted_ranks := ranks.duplicate()
+	sorted_ranks.sort()
 	var same_suit := true
 	for c in cards:
 		if c.suit != cards[0].suit:
 			same_suit = false
 	if same_suit:
 		r.flush_suit = cards[0].suit
-	r.triple = ranks[0] == ranks[1] and ranks[1] == ranks[2]
-	r.straight = _is_straight(ranks)
-	if not r.valid:
-		return r
+	r.triple = sorted_ranks[0] == sorted_ranks[1] and sorted_ranks[1] == sorted_ranks[2]
+	r.straight = _is_straight(sorted_ranks)
 
-	var dmg := total
-	var suit_ability: bool = r.flush_suit != -1
-	var bonuses_ok: bool = Rules.BONUSES_STACK_WITH_SUIT or not suit_ability
-	if r.triple and bonuses_ok:
-		dmg += Rules.TRIPLE_DAMAGE_BONUS
-		r.notes.append("ตอง! โจมตี +%d" % Rules.TRIPLE_DAMAGE_BONUS)
+	var dmg := 0
+	if r.triple and Rules.TRIPLE_ALWAYS_ATTACKS:
+		# ตอง: โจมตีได้ทันที แรง 30 + ค่าไพ่ (A=1 ... K=13)
+		r.valid = true
+		dmg = Rules.TRIPLE_BASE_DAMAGE + sorted_ranks[0]
+		r.sum = dmg
+		r.values = ranks.duplicate()
+		r.notes.append("ตอง! โจมตี %d + %d = %d" % [Rules.TRIPLE_BASE_DAMAGE, sorted_ranks[0], dmg])
+	else:
+		# ลองทุกค่าที่เป็นไปได้ เลือกผลรวมที่ลงท้าย 8/9 ที่มากที่สุด
+		var best := -1
+		var best_vals: Array = []
+		for v0 in card_values(ranks[0]):
+			for v1 in card_values(ranks[1]):
+				for v2 in card_values(ranks[2]):
+					var total: int = v0 + v1 + v2
+					if (total % 10) in Rules.VALID_LAST_DIGITS and total > best:
+						best = total
+						best_vals = [v0, v1, v2]
+		if best < 0:
+			r.sum = ranks[0] + ranks[1] + ranks[2]
+			r.values = ranks.duplicate()
+			r.straight_redraw = r.straight and Rules.STRAIGHT_REDRAW_ON_FAIL
+			return r
+		r.valid = true
+		r.sum = best
+		r.values = best_vals
+		dmg = best
+
 	if r.flush_suit == Suit.SPADE:
 		var before := dmg
 		dmg = ceil_percent(dmg, 100 + Rules.SPADE_DAMAGE_BONUS_PERCENT)
 		r.notes.append("โพธิ์ดำ! ดาเมจ +%d%% (+%d)" % [Rules.SPADE_DAMAGE_BONUS_PERCENT, dmg - before])
 	r.damage = dmg
 	var heal := 0
+	var bonuses_ok: bool = Rules.BONUSES_STACK_WITH_SUIT or r.flush_suit == -1
 	if r.straight and bonuses_ok:
 		heal += Rules.STRAIGHT_HEAL
 		r.notes.append("เรียง! เลือด +%d" % Rules.STRAIGHT_HEAL)
@@ -202,6 +233,58 @@ static func evaluate(cards: Array) -> Dictionary:
 		r.notes.append("ข้าวหลามตัด! สลับไพ่ต่ำสุดในมือกับใบสูงสุดในกองทิ้ง")
 	r.self_heal = heal
 	return r
+
+
+## ข้อความอธิบายค่าที่ใช้ เช่น "K(10) + K(10) + 9 = 29"
+static func explain(cards: Array, ev: Dictionary) -> String:
+	if ev.triple and ev.valid:
+		return "ตอง %s = %d" % [rank_text(cards[0].rank), ev.sum]
+	var parts: Array = []
+	for i in cards.size():
+		var c: Dictionary = cards[i]
+		var v: int = ev.values[i]
+		if card_values(c.rank).size() > 1:
+			parts.append("%s(%d)" % [rank_text(c.rank), v])
+		else:
+			parts.append(str(v))
+	return "%s = %d" % [" + ".join(parts), ev.sum]
+
+
+## ชุดไพ่เรียงที่ไม่ลงท้าย 8/9 (ทิ้งแล้วจั่วใหม่ได้)
+static func find_straight_redraws(hand: Array) -> Array:
+	var out: Array = []
+	var n := hand.size()
+	for a in n:
+		for b in range(a + 1, n):
+			for c in range(b + 1, n):
+				if evaluate([hand[a], hand[b], hand[c]]).straight_redraw:
+					out.append([a, b, c])
+	return out
+
+
+## ทิ้งไพ่เรียง 3 ใบที่ลงท้าย 8/9 ไม่ได้ แล้วจั่วใหม่ (ไม่เสียเทิร์น ยังอยู่ขั้นโจมตี)
+func redraw_straight(indices: Array) -> bool:
+	if phase != Phase.ATTACK or indices.size() != Rules.ATTACK_CARDS:
+		return false
+	var hand: Array = hands[current]
+	var cards: Array = []
+	for i in indices:
+		cards.append(hand[i])
+	if not evaluate(cards).straight_redraw:
+		return false
+	var sorted_idx := indices.duplicate()
+	sorted_idx.sort()
+	sorted_idx.reverse()
+	for i in sorted_idx:
+		hand.remove_at(i)
+	discard_pile.append_array(cards)
+	refill_hand(current)
+	var t: Array = []
+	for c in cards:
+		t.append(card_text(c))
+	_log("%s ทิ้งไพ่เรียง %s (ไม่ลงท้าย 8/9) แล้วจั่วใหม่" % [Rules.PLAYER_NAMES[current], " ".join(t)])
+	straight_redraws += 1
+	return true
 
 
 static func _is_straight(ranks: Array) -> bool:
@@ -248,7 +331,7 @@ func attack(indices: Array) -> Dictionary:
 	var texts: Array = []
 	for c in cards:
 		texts.append(card_text(c))
-	_log("%s โจมตีด้วย %s = %d" % [Rules.PLAYER_NAMES[me], " ".join(texts), ev.sum])
+	_log("%s โจมตีด้วย %s → %s" % [Rules.PLAYER_NAMES[me], " ".join(texts), explain(cards, ev)])
 	for n in ev.notes:
 		_log("  ✦ " + n)
 

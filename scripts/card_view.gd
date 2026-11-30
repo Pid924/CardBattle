@@ -77,7 +77,7 @@ func _draw() -> void:
 	draw_suit(self, card.suit, off + Vector2(16, 40) * k, 14 * k, col)
 	draw_suit(self, card.suit, off + size / 2 + Vector2(0, 8) * k, 34 * k, col)
 	if card.rank == 1 or card.rank > 10:
-		draw_string(font, off + Vector2(0, size.y - 8 * k), "(%d)" % card.rank, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8 * k, int(14 * k), col.lerp(Color.WHITE, 0.3))
+		draw_string(font, off + Vector2(0, size.y - 8 * k), "/".join(GameState.card_values(card.rank).map(func(v): return str(v))), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8 * k, int(14 * k), col.lerp(Color.WHITE, 0.3))
 	if is_new:
 		var tag := Rect2(off + Vector2(size.x - 38 * k, -6 * k), Vector2(42, 20) * k)
 		var sbt := StyleBoxFlat.new()

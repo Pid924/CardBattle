@@ -57,6 +57,43 @@ var pile_layer: Control
 var pile_title: Label
 var pile_grid: GridContainer
 var banner: Label
+var confirm_layer: Control
+var confirm_text: RichTextLabel
+var rules_layer: Control
+var pending_redraw: Array = []
+
+const RULES_TEXT := """[b][color=#f0b429]เป้าหมาย[/color][/b]
+ทำให้เลือดศัตรู (เริ่ม 300) หมดก่อน
+
+[b][color=#f0b429]เริ่มเกม[/color][/b]
+แจกคนละ 7 ใบ แล้วจับคนละ 1 ใบ ใครแต้มสูงกว่าได้เริ่มก่อน (เสมอจับใหม่) ไพ่ทั้งสองฝั่งเปิดให้เห็นกัน
+
+[b][color=#f0b429]ในเทิร์นของเรา[/color][/b]
+1) ทิ้ง 2 ใบ (บังคับ) แล้วจั่วใหม่ให้ครบ 7
+2) เลือก 3 ใบเพื่อโจมตี
+    • ผลรวมลงท้ายด้วย 8 หรือ 9 → ดาเมจ = ผลรวม
+    • [b]ตอง[/b] (เลขเดียวกัน 3 ใบ) → โจมตีได้ทันทีแม้ไม่ลงท้าย 8/9
+        ดาเมจ = 30 + ค่าไพ่ (AAA = 31, 222 = 32 … 10 10 10 = 40, JJJ = 41, QQQ = 42, KKK = 43)
+    • [b]เรียง[/b] (เช่น 5-6-7, A-2-3 แต่ Q-K-A ไม่นับ)
+        ลงท้าย 8/9 → โจมตีได้ และเลือด +5
+        ไม่ลงท้าย 8/9 → ทิ้ง 3 ใบนั้นแล้วจั่วใหม่ได้ ไม่เสียเทิร์น (มีถามยืนยันก่อน)
+    • ไม่มีชุดไหนใช้ได้เลย → ทิ้งทั้งมือ จั่วใหม่ 7 ใบ และข้ามเทิร์น
+3) ไพ่ 3 ใบที่ใช้โจมตีลงกองทิ้ง แล้วจั่วให้ครบ 7
+
+[b][color=#f0b429]ค่าของไพ่[/color][/b]
+2–10 = ตามหน้าไพ่    A = 1, 2 หรือ 3    J = 10 หรือ 11    Q = 10 หรือ 12    K = 10 หรือ 13
+เกมเลือกค่าที่ทำให้ลงท้าย 8/9 ให้อัตโนมัติ ถ้าได้หลายแบบจะเลือกผลรวมที่มากที่สุด
+ตัวอย่าง: K K 9 → 10 + 10 + 9 = 29
+
+[b][color=#f0b429]ดอกเดียวกันทั้ง 3 ใบ[/color][/b]
+♠ โพธิ์ดำ: ดาเมจ +10% (ปัดขึ้น)
+♥ โพธิ์แดง: ฟื้นเลือด 15% ของดาเมจ (ปัดขึ้น) เลือดเกิน 300 ได้
+♣ ดอกจิก: ทิ้งไพ่ใบสูงสุดของศัตรู 2 ใบ แล้วศัตรูจั่วใหม่ให้ครบ 7
+♦ ข้าวหลามตัด: แลกไพ่ใบต่ำสุดในมือกับใบสูงสุดในกองทิ้ง
+ถ้ามีไพ่แต้มเท่ากันหลายใบ ผู้โจมตีเป็นคนเลือก
+
+[b][color=#f0b429]อื่น ๆ[/color][/b]
+กองสุ่มหมดเมื่อไหร่ สับกองทิ้งทั้งหมดเป็นกองสุ่มใหม่ทันที"""
 
 signal start_pressed
 
@@ -74,6 +111,8 @@ func _ready() -> void:
 	_build_start()
 	_build_pile_view()
 	_build_choice()
+	_build_confirm()
+	_build_rules()
 	_build_game_over()
 	game_root.visible = false
 	menu_layer.visible = true
@@ -269,14 +308,15 @@ func _build_game_ui() -> void:
 	log_panel.position = Vector2(960, 12)
 	log_panel.size = Vector2(308, 696)
 	game_root.add_child(log_panel)
-	var lt := _label(log_panel, "บันทึกการต่อสู้", Vector2(16, 12), 18, true)
+	_button(log_panel, "กติกา", Rect2(12, 10, 166, 48), func(): rules_layer.visible = true, "gold", 20)
+	_button(log_panel, "เมนู", Rect2(188, 10, 108, 48), _on_menu, "blue", 18)
+	var lt := _label(log_panel, "บันทึกการต่อสู้", Vector2(16, 68), 18, true)
 	lt.add_theme_color_override("font_color", C_GOLD)
-	_button(log_panel, "เมนู", Rect2(214, 8, 82, 38), _on_menu, "blue", 16)
 	log_box = RichTextLabel.new()
 	log_box.bbcode_enabled = true
 	log_box.scroll_following = true
-	log_box.position = Vector2(12, 54)
-	log_box.size = Vector2(288, 630)
+	log_box.position = Vector2(12, 100)
+	log_box.size = Vector2(288, 584)
 	log_box.add_theme_font_size_override("normal_font_size", 14)
 	log_panel.add_child(log_box)
 
@@ -336,16 +376,16 @@ func _build_menu() -> void:
 	rules.size = Vector2(700, 230)
 	rules.add_theme_font_size_override("normal_font_size", 16)
 	rules.add_theme_font_override("bold_font", font_bold)
-	rules.text = ("[b][color=#f0b429]วิธีเล่น[/color][/b]\n"
-		+ "• เริ่มเกม: แจกคนละ 7 ใบ แล้วจับคนละใบ ใครแต้มสูงกว่าได้เริ่มก่อน\n"
-		+ "• เทิร์นของเรา: ทิ้ง 2 ใบ (บังคับ) แล้วจั่วใหม่\n"
-		+ "• เลือก 3 ใบที่ผลรวมลงท้ายด้วย 8 หรือ 9 เพื่อโจมตี (A=1, J=11, Q=12, K=13)\n"
-		+ "• ไม่มีชุดเลย = ทิ้งทั้งมือ จั่วใหม่ และข้ามเทิร์น\n"
-		+ "• ดอกเดียวกัน 3 ใบ: ♠ ดาเมจ +10%   ♥ ฮีล 15%   ♣ ทิ้งไพ่สูงสุดศัตรู 2 ใบ   ♦ แลกไพ่ต่ำสุดกับใบสูงสุดในกองทิ้ง\n"
-		+ "• เรียง = เลือด +5   ตอง = โจมตี +5   ใครเลือด 300 หมดก่อนแพ้!")
+	rules.text = ("[b][color=#f0b429]วิธีเล่นแบบย่อ[/color][/b]\n"
+		+ "• ทุกเทิร์น: ทิ้ง 2 ใบ (บังคับ) จั่วใหม่ แล้วเลือก 3 ใบที่ผลรวมลงท้ายด้วย 8 หรือ 9 เพื่อโจมตี\n"
+		+ "• A = 1/2/3, J = 10/11, Q = 10/12, K = 10/13 เกมเลือกค่าที่ดีที่สุดให้เอง\n"
+		+ "• ตอง โจมตีได้ทันที แรง 30 + ค่าไพ่   • เรียงลงท้าย 8/9 เลือด +5 ถ้าไม่ได้ ทิ้งจั่วใหม่ได้\n"
+		+ "• ดอกเดียวกัน 3 ใบ: ♠ ดาเมจ +10%   ♥ ฮีล 15%   ♣ ทิ้งไพ่สูงสุดศัตรู 2 ใบ   ♦ แลกไพ่กับกองทิ้ง\n"
+		+ "• ใครเลือด 300 หมดก่อนแพ้!   [color=#9aa0b8](อ่านกติกาเต็มได้ที่ปุ่ม กติกา)[/color]")
 	panel.add_child(rules)
-	_button(panel, "เล่น 2 คน (สลับกัน)", Rect2(70, 530, 310, 66), func(): _start_game(false), "gold", 22)
-	_button(panel, "เล่นกับบอท", Rect2(420, 530, 310, 66), func(): _start_game(true), "gold", 22)
+	_button(panel, "เล่น 2 คน (สลับกัน)", Rect2(40, 530, 280, 66), func(): _start_game(false), "gold", 22)
+	_button(panel, "เล่นกับบอท", Rect2(336, 530, 250, 66), func(): _start_game(true), "gold", 22)
+	_button(panel, "กติกา", Rect2(602, 530, 158, 66), func(): rules_layer.visible = true, "blue", 22)
 
 
 func _build_start() -> void:
@@ -440,6 +480,47 @@ func _build_choice() -> void:
 	choice_row.add_theme_constant_override("separation", 14)
 	panel.add_child(choice_row)
 	choice_layer.visible = false
+
+
+func _build_confirm() -> void:
+	confirm_layer = _overlay()
+	var panel := Panel.new()
+	panel.position = Vector2(290, 230)
+	panel.size = Vector2(600, 250)
+	confirm_layer.add_child(panel)
+	var title := _centered_label(panel, "ยืนยันทิ้งไพ่เรียง?", 16, 600, 24)
+	title.add_theme_color_override("font_color", C_GOLD)
+	confirm_text = RichTextLabel.new()
+	confirm_text.bbcode_enabled = true
+	confirm_text.position = Vector2(30, 66)
+	confirm_text.size = Vector2(540, 90)
+	confirm_text.add_theme_font_size_override("normal_font_size", 18)
+	confirm_text.add_theme_font_override("bold_font", font_bold)
+	panel.add_child(confirm_text)
+	_button(panel, "ยืนยัน ทิ้งแล้วจั่วใหม่", Rect2(40, 166, 300, 62), _on_confirm_redraw, "gold", 20)
+	_button(panel, "ยกเลิก", Rect2(360, 166, 200, 62), func(): confirm_layer.visible = false, "blue", 20)
+	confirm_layer.visible = false
+
+
+func _build_rules() -> void:
+	rules_layer = _overlay()
+	var panel := Panel.new()
+	panel.position = Vector2(140, 30)
+	panel.size = Vector2(1000, 660)
+	rules_layer.add_child(panel)
+	var title := _centered_label(panel, "กติกา", 12, 1000, 28)
+	title.add_theme_color_override("font_color", C_GOLD)
+	var txt := RichTextLabel.new()
+	txt.bbcode_enabled = true
+	txt.position = Vector2(36, 62)
+	txt.size = Vector2(928, 520)
+	txt.add_theme_font_size_override("normal_font_size", 17)
+	txt.add_theme_font_size_override("bold_font_size", 18)
+	txt.add_theme_font_override("bold_font", font_bold)
+	txt.text = RULES_TEXT
+	panel.add_child(txt)
+	_button(panel, "ปิด", Rect2(420, 590, 160, 56), func(): rules_layer.visible = false, "gold", 22)
+	rules_layer.visible = false
 
 
 func _build_game_over() -> void:
@@ -638,25 +719,32 @@ func _update_info() -> void:
 			for c in new_cards:
 				nt.append(GameState.card_text(c))
 			t += "[color=#9aa0b8]จั่วได้: %s[/color]\n" % ", ".join(nt)
+		var straights := GameState.find_straight_redraws(gs.hands[gs.current])
 		if combos.is_empty():
-			t += "[color=#ff7b7b]ไม่มีชุดไหนรวมได้ลงท้าย 8 หรือ 9 เลย[/color]\nต้องกด [b]ทิ้งทั้งมือ[/b] จั่วใหม่และข้ามเทิร์น"
-		else:
-			t += "[b]ขั้นที่ 2:[/b] เลือก 3 ใบที่ผลรวมลงท้ายด้วย 8 หรือ 9 (มี %d ชุดที่ทำได้)\n" % combos.size()
-			if selected.size() == 3:
-				var cards: Array = []
-				for i in selected:
-					cards.append(gs.hands[gs.current][i])
-				var ev := GameState.evaluate(cards)
-				if ev.valid:
-					t += "[color=#5ee0a0]รวม %d ✔ ดาเมจ [b]%d[/b][/color]" % [ev.sum, ev.damage]
-					if ev.self_heal > 0:
-						t += " [color=#ff9bb0]ฮีล +%d[/color]" % ev.self_heal
-					for n in ev.notes:
-						t += "\n✦ " + n
-				else:
-					t += "[color=#ff7b7b]รวม %d ✘ ต้องลงท้ายด้วย 8 หรือ 9[/color]" % ev.sum
+			t += "[color=#ff7b7b]ไม่มีชุดไหนโจมตีได้เลย[/color]\n"
+			if not straights.is_empty():
+				t += "แต่มีไพ่เรียง เลือก 3 ใบเรียงแล้วกด [b]ทิ้งเรียง จั่วใหม่[/b] ได้ (ไม่เสียเทิร์น)\nหรือกด [b]ทิ้งทั้งมือ[/b] เพื่อจั่วใหม่และข้ามเทิร์น"
 			else:
-				t += "เลือกแล้ว %d/3" % selected.size()
+				t += "ต้องกด [b]ทิ้งทั้งมือ[/b] จั่วใหม่และข้ามเทิร์น"
+		else:
+			t += "[b]ขั้นที่ 2:[/b] เลือก 3 ใบโจมตี: ลงท้าย 8/9, ตอง หรือเรียง (มี %d ชุดที่ทำได้)\n" % combos.size()
+		if selected.size() == 3:
+			var cards: Array = []
+			for i in selected:
+				cards.append(gs.hands[gs.current][i])
+			var ev := GameState.evaluate(cards)
+			if ev.valid:
+				t += "[color=#5ee0a0]%s ✔ ดาเมจ [b]%d[/b][/color]" % [GameState.explain(cards, ev), ev.damage]
+				if ev.self_heal > 0:
+					t += " [color=#ff9bb0]ฮีล +%d[/color]" % ev.self_heal
+				for n in ev.notes:
+					t += "\n✦ " + n
+			elif ev.straight_redraw:
+				t += "[color=#ffcf5a]ไพ่เรียงแต่ลงท้าย 8/9 ไม่ได้ (รวม %d)[/color]\nกด [b]ทิ้งเรียง จั่วใหม่[/b] เพื่อทิ้ง 3 ใบนี้แล้วจั่วใหม่ ไม่เสียเทิร์น" % ev.sum
+			else:
+				t += "[color=#ff7b7b]รวม %d ✘ ลงท้าย 8/9 ไม่ได้ ไม่ใช่ตองหรือเรียง[/color]" % ev.sum
+		elif not combos.is_empty():
+			t += "เลือกแล้ว %d/3" % selected.size()
 	if last_action != "" and gs.phase == GameState.Phase.DISCARD:
 		t += "\n\n[color=#9aa0b8]เทิร์นก่อน: %s[/color]" % last_action
 	info.text = t
@@ -669,7 +757,10 @@ func _update_info() -> void:
 		var cs: Array = []
 		for i in selected:
 			cs.append(gs.hands[gs.current][i])
-		can_act = GameState.evaluate(cs).valid
+		var e2 := GameState.evaluate(cs)
+		can_act = e2.valid or e2.straight_redraw
+		if e2.straight_redraw:
+			action_btn.text = "ทิ้งเรียง จั่วใหม่"
 	action_btn.disabled = not can_act
 	hint_btn.disabled = not (human and gs.phase == GameState.Phase.ATTACK)
 	giveup_btn.disabled = not (human and gs.phase == GameState.Phase.ATTACK
@@ -694,6 +785,10 @@ func _on_card_clicked(v: CardView) -> void:
 
 func _on_hint() -> void:
 	var b := Bot.best_attack(gs.hands[gs.current])
+	if b.is_empty():
+		var st := GameState.find_straight_redraws(gs.hands[gs.current])
+		if not st.is_empty():
+			b = st[0]
 	hint_combo = b
 	selected = b.duplicate()
 	_refresh()
@@ -705,7 +800,38 @@ func _on_action() -> void:
 	if gs.phase == GameState.Phase.DISCARD:
 		_do_discard(selected.duplicate())
 	elif gs.phase == GameState.Phase.ATTACK:
-		_do_attack(selected.duplicate())
+		var cs: Array = []
+		for i in selected:
+			cs.append(gs.hands[gs.current][i])
+		if GameState.evaluate(cs).straight_redraw:
+			_ask_redraw(selected.duplicate())
+		else:
+			_do_attack(selected.duplicate())
+
+
+func _ask_redraw(idx: Array) -> void:
+	pending_redraw = idx
+	confirm_text.text = "[center]ทิ้ง [b]%s[/b] ลงกองทิ้ง\nแล้วจั่วใหม่ 3 ใบ เพื่อเลือกโจมตีใหม่ (ไม่เสียเทิร์น)[/center]" % _cards_text(idx)
+	confirm_layer.visible = true
+
+
+func _on_confirm_redraw() -> void:
+	confirm_layer.visible = false
+	_do_redraw(pending_redraw)
+
+
+func _do_redraw(idx: Array) -> bool:
+	var before: Array = gs.hands[gs.current].duplicate()
+	if not gs.redraw_straight(idx):
+		return false
+	new_cards.clear()
+	for c in gs.hands[gs.current]:
+		if not (c in before):
+			new_cards.append(c)
+	selected.clear()
+	hint_combo.clear()
+	_refresh()
+	return true
 
 
 func _on_giveup() -> void:
@@ -756,7 +882,7 @@ func _do_attack(idx: Array) -> void:
 	var ct: Array = []
 	for c in res.cards:
 		ct.append(GameState.card_text(c))
-	last_action = "%s โจมตีด้วย %s = %d ดาเมจ %d" % [Rules.PLAYER_NAMES[me], " ".join(ct), res.eval.sum, res.damage]
+	last_action = "%s โจมตีด้วย %s (%s) ดาเมจ %d" % [Rules.PLAYER_NAMES[me], " ".join(ct), GameState.explain(res.cards, res.eval), res.damage]
 	if res.healed > 0:
 		last_action += " ฮีล +%d" % res.healed
 	busy = true
@@ -851,8 +977,28 @@ func _maybe_bot() -> void:
 	await get_tree().create_timer(BOT_STEP).timeout
 	if gs != my_gs:
 		return
-	# ขั้นที่ 2: เลือกโจมตี
+	# ขั้นที่ 2: เลือกโจมตี (ถ้าไม่มีชุดแต่มีไพ่เรียง ทิ้งเรียงแล้วจั่วใหม่)
 	var combo := Bot.best_attack(gs.hands[1])
+	while combo.is_empty():
+		var st := GameState.find_straight_redraws(gs.hands[1])
+		if st.is_empty():
+			break
+		selected = st[0].duplicate()
+		bot_msg = "ไม่มีชุดโจมตี แต่มีไพ่เรียง [b]%s[/b]\nที่ลงท้าย 8/9 ไม่ได้ → ทิ้งแล้วจั่วใหม่ (ไม่เสียเทิร์น)" % _cards_text(st[0])
+		_refresh()
+		await get_tree().create_timer(BOT_STEP).timeout
+		if gs != my_gs:
+			return
+		_do_redraw(st[0])
+		var nt2: Array = []
+		for c in new_cards:
+			nt2.append(GameState.card_text(c))
+		bot_msg = "จั่วใหม่ได้ [b]%s[/b]" % ", ".join(nt2)
+		_refresh()
+		await get_tree().create_timer(BOT_STEP).timeout
+		if gs != my_gs:
+			return
+		combo = Bot.best_attack(gs.hands[1])
 	if combo.is_empty():
 		bot_msg = "[color=#ff7b7b]ไม่มีชุดไหนรวมได้ลงท้าย 8 หรือ 9[/color]\nต้องทิ้งทั้งมือ จั่วใหม่ และข้ามเทิร์น"
 		_refresh()
@@ -867,11 +1013,8 @@ func _maybe_bot() -> void:
 		cards.append(gs.hands[1][i])
 	var ev := GameState.evaluate(cards)
 	selected = combo.duplicate()
-	var parts: Array = []
-	for c in cards:
-		parts.append(str(c.rank))
-	bot_msg = "[b]ขั้นที่ 2:[/b] โจมตีด้วย [b]%s[/b]\n%s = %d (ลงท้าย %d) → ดาเมจ [b]%d[/b]" % [
-		_cards_text(combo), " + ".join(parts), ev.sum, ev.sum % 10, ev.damage]
+	bot_msg = "[b]ขั้นที่ 2:[/b] โจมตีด้วย [b]%s[/b]\n%s → ดาเมจ [b]%d[/b]" % [
+		_cards_text(combo), GameState.explain(cards, ev), ev.damage]
 	for n in ev.notes:
 		bot_msg += "\n✦ " + n
 	_refresh()
@@ -905,6 +1048,7 @@ func _on_menu() -> void:
 	choice_layer.visible = false
 	start_layer.visible = false
 	pile_layer.visible = false
+	confirm_layer.visible = false
 	menu_layer.visible = true
 	gs = GameState.new()
 	gs.setup()

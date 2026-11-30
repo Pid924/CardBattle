@@ -17,9 +17,17 @@ const DIAMOND_SWAP_COUNT := 1            ## ข้าวหลามตัด: �
 ## ข้าวหลามตัด: true = ห้ามหยิบ 3 ใบที่เพิ่งใช้โจมตีคืนจากกองทิ้ง
 const DIAMOND_EXCLUDE_JUST_PLAYED := false
 
+## ----- ค่าของไพ่ (เกมเลือกค่าที่ทำให้ลงท้าย 8/9 และได้ผลรวมมากที่สุดให้อัตโนมัติ) -----
+const ACE_VALUES := [1, 2, 3]
+const JACK_VALUES := [10, 11]
+const QUEEN_VALUES := [10, 12]
+const KING_VALUES := [10, 13]
+
 ## ----- โบนัส -----
-const STRAIGHT_HEAL := 5          ## เลือก 3 ใบเรียง: เลือด +5
-const TRIPLE_DAMAGE_BONUS := 5    ## เลือก 3 ใบตอง: โจมตี +5
+const STRAIGHT_HEAL := 5          ## เรียงที่ลงท้าย 8/9: โจมตีได้ + เลือด +5
+const STRAIGHT_REDRAW_ON_FAIL := true ## เรียงที่ไม่ลงท้าย 8/9: ทิ้ง 3 ใบแล้วจั่วใหม่ได้ ไม่เสียเทิร์น
+const TRIPLE_ALWAYS_ATTACKS := true   ## ตอง: โจมตีได้ทันทีแม้ไม่ลงท้าย 8/9
+const TRIPLE_BASE_DAMAGE := 30        ## ตอง: ดาเมจ = 30 + ค่าไพ่ (AAA=31 ... KKK=43)
 const STRAIGHT_ACE_HIGH := false  ## true = Q-K-A นับเป็นเรียง (A-2-3 นับเสมอ)
 const STRAIGHT_WRAP := false      ## true = K-A-2 นับเป็นเรียง
 const BONUSES_STACK_WITH_SUIT := true ## โบนัสเรียง/ตองใช้ร่วมกับความสามารถดอกได้
