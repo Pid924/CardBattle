@@ -7,7 +7,7 @@ const MAX_HP := -1               ## เลือดสูงสุด (-1 = ไ�
 const HAND_SIZE := 7             ## จำนวนไพ่ในมือ
 const DISCARD_PER_TURN := 2      ## ต้องทิ้งกี่ใบตอนต้นเทิร์น
 const ATTACK_CARDS := 3          ## ใช้กี่ใบโจมตี
-const VALID_LAST_DIGITS := [8, 9] ## ผลรวมต้องลงท้ายด้วยเลขเหล่านี้
+const VALID_LAST_DIGITS := [8, 9] ## ค่าเริ่มต้น (ถ้าไม่ได้เลือกอาชีพ)
 
 ## ----- ความสามารถดอกเหมือนกันทั้ง 3 ใบ -----
 const SPADE_DAMAGE_BONUS_PERCENT := 10   ## โพธิ์ดำ: ดาเมจ +10% (ปัดขึ้น)
@@ -43,3 +43,26 @@ const HIGHER_CARD_STARTS := true
 ## ----- ข้อความ -----
 const SUIT_NAMES := ["โพธิ์ดำ", "โพธิ์แดง", "ดอกจิก", "ข้าวหลามตัด"]
 const PLAYER_NAMES := ["อัศวิน", "จอมเวท"]
+
+## ----- อาชีพ -----
+## digits = เลขลงท้ายที่อาชีพนี้ใช้โจมตีได้ (เลขติดกัน 2 ตัว)
+## kind = หน้าตาตัวละคร, fx = เอฟเฟกต์ตอนโจมตี
+const CLASSES := [
+	{"id": "assassin", "name": "นักฆ่า", "digits": [0, 1], "fx": "daggers", "desc": "เงียบ เร็ว ฟันเป็นชุด"},
+	{"id": "warrior", "name": "นักรบ", "digits": [1, 2], "fx": "axe", "desc": "ขวานยักษ์ ฟาดสะเทือนพื้น"},
+	{"id": "knight", "name": "อัศวิน", "digits": [3, 4], "fx": "slash", "desc": "ดาบและโล่ ฟันเป็นแนว"},
+	{"id": "priest", "name": "นักบวช", "digits": [5, 6], "fx": "holy", "desc": "เรียกเสาแสงศักดิ์สิทธิ์"},
+	{"id": "archer", "name": "นักธนู", "digits": [7, 8], "fx": "arrow", "desc": "ยิงธนูจากระยะไกล"},
+	{"id": "mage", "name": "จอมเวท", "digits": [8, 9], "fx": "bolt", "desc": "ลูกพลังเวทมนตร์"},
+]
+
+
+static func class_by_id(id: String) -> Dictionary:
+	for c in CLASSES:
+		if c.id == id:
+			return c
+	return CLASSES[0]
+
+
+static func digits_text(d: Array) -> String:
+	return "%d หรือ %d" % [d[0], d[1]]

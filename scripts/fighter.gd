@@ -27,6 +27,10 @@ const ROBE := Color("#3b2a5a")
 const ROBE_DARK := Color("#24183a")
 const HOOD := Color("#4a3570")
 const ARCANE := Color("#6ef3ff")
+const SKIN := Color("#e0ac7e")
+const SKIN_DARK := Color("#b9835a")
+const RING_COLORS := {"knight": Color("#e0b44a"), "mage": Color("#6ef3ff"), "warrior": Color("#ff7a3d"),
+	"priest": Color("#fff1a8"), "archer": Color("#7bd88f"), "assassin": Color("#ff4d6d")}
 
 
 func _process(delta: float) -> void:
@@ -100,7 +104,7 @@ func _draw() -> void:
 	_ellipse(Vector2.ZERO, 52, 9, Color(0, 0, 0, 0.35))
 	if is_turn:
 		var pulse := 0.5 + 0.5 * sin(t * 4.0)
-		var ring := GOLD if kind == "knight" else ARCANE
+		var ring: Color = RING_COLORS.get(kind, GOLD)
 		var pts := PackedVector2Array()
 		for i in 41:
 			var a := TAU * i / 40.0
@@ -113,10 +117,13 @@ func _draw() -> void:
 	var forward := lunge * 34.0
 	_root = Transform2D(tilt * facing, Vector2(s * facing, s), 0.0, feet + Vector2(sx + forward * facing * s, drop * s))
 	_xf()
-	if kind == "knight":
-		_draw_knight()
-	else:
-		_draw_mage()
+	match kind:
+		"knight": _draw_knight()
+		"mage": _draw_mage()
+		"warrior": _draw_warrior()
+		"priest": _draw_priest()
+		"archer": _draw_archer()
+		"assassin": _draw_assassin()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -270,3 +277,232 @@ func _draw_mage() -> void:
 		var bolt := hand + Vector2(30 + lunge * 90, -30)
 		_ellipse(bolt, 14 * lunge, 10 * lunge, Color(ARCANE, 0.5))
 		_ellipse(bolt, 7 * lunge, 5 * lunge, Color.WHITE)
+
+
+# ================= นักรบ (ขวานยักษ์) =================
+func _draw_warrior() -> void:
+	var breath := sin(t * 2.0) * 1.5
+	var fur := Color("#6b4f3a")
+	var leather := Color("#7a5232")
+	var metal := Color("#9aa4b1")
+	# ขา
+	draw_rect(Rect2(-22, -48, 17, 42), Color("#4a3a2c"))
+	draw_rect(Rect2(5, -48, 17, 42), Color("#4a3a2c"))
+	draw_rect(Rect2(-25, -12, 22, 12), Color("#3a2a20"))
+	draw_rect(Rect2(3, -12, 24, 12), Color("#3a2a20"))
+	_poly([Vector2(-24, -30), Vector2(-4, -30), Vector2(-6, -22), Vector2(-22, -22)], fur)
+	_poly([Vector2(4, -30), Vector2(24, -30), Vector2(22, -22), Vector2(6, -22)], fur)
+	# ลำตัวกล้ามใหญ่
+	var y0 := -118.0 + breath
+	_poly([Vector2(-34, y0), Vector2(34, y0), Vector2(26, -48), Vector2(-26, -48)], SKIN)
+	_poly([Vector2(-34, y0), Vector2(-8, y0), Vector2(-10, -48), Vector2(-26, -48)], SKIN_DARK)
+	draw_line(Vector2(0, y0 + 14), Vector2(0, -60), SKIN_DARK, 2.0)
+	draw_line(Vector2(-14, y0 + 30), Vector2(14, y0 + 30), SKIN_DARK, 1.5)
+	# สายสะพายหนัง
+	draw_line(Vector2(-30, y0 + 4), Vector2(22, -54), leather, 7.0)
+	# ผ้าเตี่ยว + เข็มขัด
+	draw_rect(Rect2(-28, -56, 56, 10), leather)
+	_ellipse(Vector2(0, -51), 7, 6, metal)
+	_poly([Vector2(-14, -48), Vector2(14, -48), Vector2(10, -26), Vector2(-10, -26)], Color("#8c2f2f"))
+	# บ่าขนสัตว์
+	_ellipse(Vector2(-32, y0 + 4), 18, 12, fur)
+	_ellipse(Vector2(32, y0 + 4), 18, 12, fur)
+	# หัว
+	var hy := -138.0 + breath
+	_ellipse(Vector2(4, hy), 17, 18, SKIN)
+	# เครา
+	_poly([Vector2(-8, hy + 4), Vector2(20, hy + 4), Vector2(14, hy + 24), Vector2(4, hy + 28), Vector2(-4, hy + 22)], Color("#8a4b23"))
+	# ตา
+	if mood == Mood.HURT:
+		draw_line(Vector2(6, hy - 4), Vector2(14, hy), Color("#2a1a10"), 3.0)
+	else:
+		draw_rect(Rect2(6, hy - 5, 8, 4), Color("#2a1a10"))
+		draw_line(Vector2(3, hy - 9), Vector2(15, hy - 7), Color("#5a3015"), 3.0)
+	# หมวกเขา
+	_poly([Vector2(-15, hy - 6), Vector2(22, hy - 6), Vector2(18, hy - 18), Vector2(-11, hy - 18)], metal)
+	draw_rect(Rect2(-15, hy - 8, 37, 4), Color("#6b7686"))
+	_poly([Vector2(-12, hy - 14), Vector2(-26, hy - 30), Vector2(-20, hy - 36), Vector2(-6, hy - 18)], Color("#efe3c8"))
+	_poly([Vector2(18, hy - 14), Vector2(30, hy - 32), Vector2(24, hy - 36), Vector2(12, hy - 18)], Color("#efe3c8"))
+	# แขน + ขวานยักษ์ (ยกไว้ด้านหลัง)
+	var angle := -0.5
+	match mood:
+		Mood.HAPPY: angle = -0.15
+		Mood.SAD: angle = 2.4
+	angle += lunge * 2.3
+	var hand := Vector2(-26, -118 + breath)
+	_poly([Vector2(-36, y0 + 10), Vector2(-24, y0 + 6), hand + Vector2(6, 4), hand + Vector2(-6, 4)], SKIN)
+	_xf(Transform2D(angle, hand))
+	draw_line(Vector2(0, 16), Vector2(0, -86), Color("#5a3d26"), 6.0)
+	var head := [Vector2(-2, -80), Vector2(-30, -98), Vector2(-36, -78), Vector2(-30, -58), Vector2(-2, -70)]
+	_poly(head, metal)
+	_poly([Vector2(-30, -98), Vector2(-36, -78), Vector2(-30, -58), Vector2(-26, -78)], Color("#dfe6ee"))
+	_poly([Vector2(2, -84), Vector2(14, -90), Vector2(16, -66), Vector2(2, -70)], metal)
+	_xf()
+	_ellipse(hand, 8, 8, SKIN_DARK)
+	# แขนหน้า กำหมัด
+	_poly([Vector2(26, y0 + 6), Vector2(38, y0 + 10), Vector2(34, -72), Vector2(24, -74)], SKIN)
+	_ellipse(Vector2(30, -70), 8, 7, SKIN_DARK)
+
+
+# ================= นักบวช (แสงศักดิ์สิทธิ์) =================
+func _draw_priest() -> void:
+	var breath := sin(t * 1.8) * 1.5
+	var robe := Color("#f2eee3")
+	var robe_shade := Color("#cfc7b4")
+	var hy := -134.0 + breath
+	# รัศมีหลังหัว
+	var glow := 0.55 + 0.25 * sin(t * 2.5) + lunge * 0.4
+	if mood == Mood.SAD:
+		glow = 0.15
+	_ellipse(Vector2(2, hy - 6), 30, 30, Color(1.0, 0.95, 0.65, 0.18 * glow))
+	draw_arc(Vector2(2, hy - 6), 26, 0, TAU, 32, Color(1.0, 0.9, 0.5, glow), 3.0)
+	# เสื้อคลุมยาว
+	var robe_pts := [Vector2(-22, -114 + breath), Vector2(22, -114 + breath), Vector2(36, 0), Vector2(-36, 0)]
+	_poly(robe_pts, robe)
+	_poly([Vector2(-22, -114 + breath), Vector2(-6, -114 + breath), Vector2(-14, 0), Vector2(-36, 0)], robe_shade)
+	# ผ้าคาดยาวสีทอง/แดง
+	_poly([Vector2(-7, -110 + breath), Vector2(7, -110 + breath), Vector2(10, 0), Vector2(-10, 0)], Color("#9b2335"))
+	draw_line(Vector2(-7, -110 + breath), Vector2(-10, 0), GOLD, 2.0)
+	draw_line(Vector2(7, -110 + breath), Vector2(10, 0), GOLD, 2.0)
+	draw_rect(Rect2(-3, -84 + breath, 6, 20), GOLD)
+	draw_rect(Rect2(-9, -78 + breath, 18, 5), GOLD)
+	draw_line(Vector2(-36, 0), Vector2(36, 0), GOLD, 3.0)
+	draw_rect(Rect2(-24, -66 + breath, 48, 6), GOLD)
+	# หน้า
+	_ellipse(Vector2(4, hy), 15, 17, SKIN)
+	if mood == Mood.HURT:
+		draw_line(Vector2(2, hy - 3), Vector2(8, hy + 1), Color("#3a2a20"), 2.5)
+		draw_line(Vector2(12, hy - 3), Vector2(18, hy + 1), Color("#3a2a20"), 2.5)
+	else:
+		draw_arc(Vector2(5, hy - 1), 3.5, 0.2, PI - 0.2, 8, Color("#3a2a20"), 2.0)
+		draw_arc(Vector2(14, hy - 1), 3.5, 0.2, PI - 0.2, 8, Color("#3a2a20"), 2.0)
+	draw_line(Vector2(7, hy + 8), Vector2(13, hy + 8), Color("#9a5a4a"), 1.5)
+	# หมวกทรงสูง
+	_poly([Vector2(-12, hy - 12), Vector2(20, hy - 12), Vector2(14, hy - 44), Vector2(4, hy - 52), Vector2(-6, hy - 44)], robe)
+	draw_rect(Rect2(-12, hy - 14, 32, 5), GOLD)
+	draw_rect(Rect2(2.5, hy - 42, 3, 22), GOLD)
+	draw_rect(Rect2(-3, hy - 35, 14, 3), GOLD)
+	# ไม้เท้าศักดิ์สิทธิ์
+	var angle := 0.05
+	match mood:
+		Mood.HAPPY: angle = -0.2
+		Mood.SAD: angle = 0.8
+	angle -= lunge * 0.35
+	var hand := Vector2(32, -74 + breath)
+	_poly([Vector2(12, -108 + breath), Vector2(24, -104 + breath), hand + Vector2(6, 4), hand + Vector2(-8, 8)], robe)
+	_xf(Transform2D(angle, hand))
+	draw_line(Vector2(0, 72), Vector2(0, -60), Color("#c9a24a"), 5.0)
+	_ellipse(Vector2(0, -74), 13 + lunge * 6, 13 + lunge * 6, Color(1, 0.95, 0.6, 0.35))
+	draw_arc(Vector2(0, -74), 10, 0, TAU, 20, GOLD, 3.0)
+	draw_rect(Rect2(-2, -92, 4, 34), GOLD)
+	draw_rect(Rect2(-9, -80, 18, 4), GOLD)
+	_xf()
+	_ellipse(hand, 6, 6, SKIN)
+
+
+# ================= นักธนู =================
+func _draw_archer() -> void:
+	var breath := sin(t * 2.2) * 1.5
+	var green := Color("#2f6b45")
+	var green_dark := Color("#1f4a30")
+	var tunic := Color("#7a5a3a")
+	# ซองธนูด้านหลัง
+	_xf(Transform2D(-0.35, Vector2(-16, -96 + breath)))
+	draw_rect(Rect2(-6, -10, 12, 44), Color("#5a3d26"))
+	for i in 3:
+		draw_line(Vector2(-3 + i * 3, -10), Vector2(-3 + i * 3, -24), Color("#d9d2c0"), 1.5)
+		_poly([Vector2(-6 + i * 3, -24), Vector2(-3 + i * 3, -30), Vector2(i * 3, -24)], Color("#c0392b"))
+	_xf()
+	# ขา
+	draw_rect(Rect2(-17, -48, 13, 42), Color("#4b3a2a"))
+	draw_rect(Rect2(4, -48, 13, 42), Color("#4b3a2a"))
+	draw_rect(Rect2(-19, -16, 16, 16), Color("#5a3d26"))
+	draw_rect(Rect2(3, -16, 18, 16), Color("#5a3d26"))
+	# เสื้อ + ผ้าคลุม
+	var y0 := -112.0 + breath
+	_poly([Vector2(-20, y0), Vector2(20, y0), Vector2(24, -40), Vector2(-24, -40)], tunic)
+	_poly([Vector2(-24, y0 - 2), Vector2(-4, y0 - 2), Vector2(-24, -30), Vector2(-40, -34)], green)
+	draw_rect(Rect2(-22, -60, 44, 6), Color("#3a2a20"))
+	draw_line(Vector2(-18, y0 + 2), Vector2(18, -56), Color("#3a2a20"), 4.0)
+	# หัว + ฮู้ด
+	var hy := -132.0 + breath
+	_poly([Vector2(-22, hy + 16), Vector2(-20, hy - 12), Vector2(-4, hy - 28), Vector2(14, hy - 22), Vector2(24, hy - 2), Vector2(22, hy + 18)], green)
+	_ellipse(Vector2(6, hy + 2), 13, 15, SKIN)
+	_poly([Vector2(-8, hy - 10), Vector2(20, hy - 14), Vector2(22, hy - 4), Vector2(-6, hy - 2)], green_dark)
+	if mood == Mood.HURT:
+		draw_line(Vector2(8, hy), Vector2(14, hy + 3), Color("#2a1a10"), 2.5)
+	else:
+		_ellipse(Vector2(12, hy + 1), 2.5, 2.8, Color("#2a1a10"))
+		draw_line(Vector2(8, hy - 3), Vector2(16, hy - 4), Color("#5a3015"), 2.0)
+	draw_line(Vector2(9, hy + 10), Vector2(15, hy + 9), Color("#9a5a4a"), 1.5)
+	# คันธนู (ด้านหน้า) — ดึงสายตอนโจมตี
+	var bow_c := Vector2(30, -88 + breath)
+	if mood == Mood.SAD:
+		bow_c = Vector2(26, -50)
+	var pull := 10.0 + lunge * 16.0 if mood != Mood.SAD else 2.0
+	var bow_pts := PackedVector2Array()
+	for i in 17:
+		var a := -1.2 + 2.4 * i / 16.0
+		bow_pts.append(bow_c + Vector2(cos(a) * 14 - 8, sin(a) * 40))
+	draw_polyline(bow_pts, Color("#6b4a2b"), 5.0, true)
+	var top := bow_pts[0]
+	var bot := bow_pts[16]
+	var string_mid := bow_c + Vector2(-8 - pull, 0)
+	draw_line(top, string_mid, Color("#efe6d2"), 1.5)
+	draw_line(bot, string_mid, Color("#efe6d2"), 1.5)
+	if lunge < 0.5 and mood != Mood.SAD:
+		draw_line(string_mid, bow_c + Vector2(26, 0), Color("#d9d2c0"), 2.0)
+		_poly([bow_c + Vector2(26, -4), bow_c + Vector2(34, 0), bow_c + Vector2(26, 4)], Color("#9aa4b1"))
+	# มือ
+	_poly([Vector2(14, y0 + 4), Vector2(22, y0 + 8), bow_c + Vector2(4, 4), bow_c + Vector2(-2, -4)], tunic)
+	_ellipse(bow_c + Vector2(2, 0), 5, 5, SKIN)
+	_ellipse(string_mid, 5, 5, SKIN)
+
+
+# ================= นักฆ่า (มีดคู่) =================
+func _draw_assassin() -> void:
+	var breath := sin(t * 2.6) * 1.2
+	var cloth := Color("#25222e")
+	var cloth_light := Color("#3a3646")
+	var scarf := Color("#b0233a")
+	var crouch := 10.0
+	# ผ้าพันคอปลิว
+	var w := sin(t * 4.0) * 5.0
+	_poly([Vector2(-6, -108 + crouch), Vector2(4, -104 + crouch), Vector2(-40, -92 + crouch + w), Vector2(-54, -100 + crouch + w * 1.4)], scarf)
+	# ขา (ย่อตัว)
+	_poly([Vector2(-18, -46 + crouch), Vector2(-4, -46 + crouch), Vector2(-10, -18), Vector2(-26, 0), Vector2(-34, 0), Vector2(-20, -20)], cloth)
+	_poly([Vector2(4, -46 + crouch), Vector2(18, -46 + crouch), Vector2(26, -20), Vector2(30, 0), Vector2(18, 0), Vector2(12, -22)], cloth)
+	draw_rect(Rect2(-36, -6, 14, 6), Color("#141219"))
+	draw_rect(Rect2(16, -6, 16, 6), Color("#141219"))
+	# ลำตัว
+	var y0 := -106.0 + crouch + breath
+	_poly([Vector2(-20, y0), Vector2(20, y0), Vector2(16, -44 + crouch), Vector2(-16, -44 + crouch)], cloth_light)
+	_poly([Vector2(-20, y0), Vector2(-4, y0), Vector2(-6, -44 + crouch), Vector2(-16, -44 + crouch)], cloth)
+	draw_rect(Rect2(-18, -58 + crouch, 36, 5), scarf)
+	for i in 3:
+		draw_rect(Rect2(-12 + i * 9, y0 + 14, 5, 12), Color("#5a5466"))
+	# หัว + ฮู้ด + หน้ากาก
+	var hy := -124.0 + crouch + breath
+	_poly([Vector2(-20, hy + 14), Vector2(-18, hy - 12), Vector2(0, hy - 26), Vector2(18, hy - 16), Vector2(22, hy + 14)], cloth)
+	_ellipse(Vector2(5, hy), 13, 14, SKIN)
+	_poly([Vector2(-8, hy + 2), Vector2(19, hy + 2), Vector2(16, hy + 14), Vector2(-6, hy + 14)], cloth_light)
+	_poly([Vector2(-8, hy - 12), Vector2(19, hy - 12), Vector2(19, hy - 6), Vector2(-8, hy - 6)], cloth)
+	if mood == Mood.HURT:
+		draw_line(Vector2(6, hy - 4), Vector2(14, hy), Color("#ff4d6d"), 2.5)
+	else:
+		var glint := 0.7 + 0.3 * sin(t * 5.0)
+		draw_line(Vector2(6, hy - 3), Vector2(15, hy - 2), Color(1, 0.3, 0.4, glint), 3.0)
+	# มีดคู่
+	for side in [0, 1]:
+		var hand := Vector2(26, -78 + crouch) if side == 0 else Vector2(-22, -74 + crouch)
+		var angle := (0.9 if side == 0 else -2.4)
+		if mood == Mood.SAD:
+			angle = 2.6
+		angle += lunge * (1.6 if side == 0 else 2.2)
+		_poly([Vector2(14 if side == 0 else -14, y0 + 6), Vector2(20 if side == 0 else -20, y0 + 10), hand + Vector2(3, 3), hand + Vector2(-3, -3)], cloth)
+		_xf(Transform2D(angle, hand))
+		_poly([Vector2(-2.5, -2), Vector2(2.5, -2), Vector2(0, -34)], Color("#dfe6ee"))
+		draw_rect(Rect2(-7, -3, 14, 3), Color("#8a8f9c"))
+		draw_rect(Rect2(-2, 0, 4, 9), Color("#3a2a20"))
+		_xf()
+		_ellipse(hand, 5, 5, cloth_light)

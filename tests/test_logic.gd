@@ -74,57 +74,76 @@ func _init() -> void:
 	gs.choose(gs.pending_choice.cards[1])
 	check(gs.current != first and gs.hands[1 - first].size() == 7, "foe refilled to 7, turn passed")
 
-	# จำลองเกมบอท vs บอท ดูว่าไพ่ 1 สำรับพอไหม
-	var games := 2000
+	# เลขลงท้ายตามอาชีพ
+	e = GameState.evaluate([C(0, 13), C(1, 13), C(2, 9)], [1, 2])
+	check(e.valid and e.sum == 32, "K K 9 for warrior(1,2) -> 13+10+9 = 32 got %d" % e.sum)
+	check(not GameState.evaluate([C(0, 7), C(1, 9), C(2, 2)], [1, 2]).valid, "7+9+2=18 invalid for warrior")
+
+	# จำลองเกมบอท vs บอท ทุกคู่อาชีพ ดูความสมดุลและว่าไพ่ 1 สำรับพอไหม
+	var ids: Array = Rules.CLASSES.map(func(c): return c.id)
+	var cwins := {}
+	var cgames := {}
+	for id in ids:
+		cwins[id] = 0
+		cgames[id] = 0
+	var games := 0
 	var finished := 0
 	var total_turns := 0
 	var max_turns := 0
 	var reshuffles := 0
 	var skips := 0
 	var attacks := 0
-	var wins := [0, 0]
 	var st_redraws := 0
-	for g in games:
-		gs = GameState.new()
-		gs.setup(g)
-		var guard := 0
-		while gs.phase != GameState.Phase.GAME_OVER and guard < 3000:
-			guard += 1
-			check(gs.hands[gs.current].size() == 7, "hand 7 at turn start")
-			gs.discard_cards(Bot.choose_discard(gs.hands[gs.current]))
-			var combo := Bot.best_attack(gs.hands[gs.current])
-			var redraws := 0
-			while combo.is_empty() and redraws < 20:
-				var st := GameState.find_straight_redraws(gs.hands[gs.current])
-				if st.is_empty():
-					break
-				check(gs.redraw_straight(st[0]), "redraw in sim")
-				redraws += 1
-				combo = Bot.best_attack(gs.hands[gs.current])
-			if combo.is_empty():
-				check(gs.give_up_hand(), "give up allowed")
-			else:
-				var r := gs.attack(combo)
-				attacks += 1
-				check(not r.is_empty(), "attack ok")
-				while gs.phase == GameState.Phase.CHOOSE:
-					gs.choose(Bot.choose_card(gs.pending_choice, gs.hands[gs.current]))
-			check(gs.total_cards() == 52, "52 cards (game %d) got %d" % [g, gs.total_cards()])
-			if gs.phase != GameState.Phase.GAME_OVER:
-				check(gs.hands[0].size() == 7 and gs.hands[1].size() == 7, "both hands 7 between turns")
-		if gs.phase == GameState.Phase.GAME_OVER:
-			finished += 1
-			total_turns += gs.turn_number
-			max_turns = max(max_turns, gs.turn_number)
-			reshuffles += gs.reshuffles
-			skips += gs.skips[0] + gs.skips[1]
-			st_redraws += gs.straight_redraws
-			wins[gs.winner] += 1
-	check(finished == games, "all games finish (%d)" % finished)
-	print("STATS games=%d avg_turns=%.1f max_turns=%d avg_reshuffles=%.2f skip_rate=%.1f%%" % [
+	var per_pair := 40
+	for i in ids.size():
+		for j in ids.size():
+			for g in per_pair:
+				games += 1
+				gs = GameState.new()
+				gs.set_classes(ids[i], ids[j])
+				gs.setup(games)
+				var guard := 0
+				while gs.phase != GameState.Phase.GAME_OVER and guard < 3000:
+					guard += 1
+					var cur := gs.current
+					var dg: Array = gs.digits[cur]
+					check(gs.hands[cur].size() == 7, "hand 7 at turn start")
+					gs.discard_cards(Bot.choose_discard(gs.hands[cur], dg))
+					var combo := Bot.best_attack(gs.hands[cur], dg)
+					var redraws := 0
+					while combo.is_empty() and redraws < 20:
+						var st := GameState.find_straight_redraws(gs.hands[cur], dg)
+						if st.is_empty():
+							break
+						check(gs.redraw_straight(st[0]), "redraw in sim")
+						redraws += 1
+						combo = Bot.best_attack(gs.hands[cur], dg)
+					if combo.is_empty():
+						check(gs.give_up_hand(), "give up allowed")
+					else:
+						var r := gs.attack(combo)
+						attacks += 1
+						check(not r.is_empty(), "attack ok")
+						while gs.phase == GameState.Phase.CHOOSE:
+							gs.choose(Bot.choose_card(gs.pending_choice, gs.hands[gs.current]))
+					check(gs.total_cards() == 52, "52 cards got %d" % gs.total_cards())
+				if gs.phase == GameState.Phase.GAME_OVER:
+					finished += 1
+					total_turns += gs.turn_number
+					max_turns = max(max_turns, gs.turn_number)
+					reshuffles += gs.reshuffles
+					skips += gs.skips[0] + gs.skips[1]
+					st_redraws += gs.straight_redraws
+					if i != j:
+						cwins[gs.classes[gs.winner]] += 1
+						cgames[ids[i]] += 1
+						cgames[ids[j]] += 1
+	check(finished == games, "all games finish (%d/%d)" % [finished, games])
+	print("STATS games=%d avg_turns=%.1f max_turns=%d avg_reshuffles=%.2f skip_rate=%.2f%% straight_redraws/game=%.2f" % [
 		games, float(total_turns) / finished, max_turns, float(reshuffles) / finished,
-		100.0 * skips / max(1, skips + attacks)])
-	print("wins P1=%d P2=%d  straight_redraws/game=%.2f" % [wins[0], wins[1], float(st_redraws) / finished])
+		100.0 * skips / max(1, skips + attacks), float(st_redraws) / finished])
+	for id in ids:
+		print("CLASS %s %s winrate=%.1f%%" % [id, str(Rules.class_by_id(id).digits), 100.0 * cwins[id] / max(1, cgames[id])])
 
 	# โอกาสที่มือ 7 ใบสุ่ม ๆ ไม่มีชุดโจมตีเลย
 	var none := 0

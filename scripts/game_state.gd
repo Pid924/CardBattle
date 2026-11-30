@@ -15,6 +15,9 @@ var winner := -1
 var turn_number := 0
 var rng := RandomNumberGenerator.new()
 var log_lines: Array = []
+var names: Array = Rules.PLAYER_NAMES.duplicate()   ## ชื่อที่แสดงของแต่ละฝั่ง
+var digits: Array = [Rules.VALID_LAST_DIGITS, Rules.VALID_LAST_DIGITS]  ## เลขลงท้ายของแต่ละฝั่ง
+var classes: Array = ["", ""]
 var reshuffles := 0          ## สถิติ: สับกองทิ้งกี่ครั้ง
 var skips: Array = [0, 0]    ## สถิติ: ข้ามเทิร์นเพราะไม่มีชุดกี่ครั้ง
 var straight_redraws := 0    ## สถิติ: ทิ้งไพ่เรียงจั่วใหม่กี่ครั้ง
@@ -41,6 +44,17 @@ static func ceil_percent(value: int, percent: int) -> int:
 
 
 # ---------- เริ่มเกม ----------
+## ตั้งอาชีพของทั้งสองฝั่ง (เรียกก่อน setup)
+func set_classes(c0: String, c1: String) -> void:
+	classes = [c0, c1]
+	for p in 2:
+		var c: Dictionary = Rules.class_by_id(classes[p])
+		digits[p] = c.digits
+		names[p] = c.name
+	if c0 == c1:
+		names = [names[0] + " (1)", names[1] + " (2)"]
+
+
 func setup(seed_value: int = -1) -> Dictionary:
 	if seed_value >= 0:
 		rng.seed = seed_value
@@ -73,13 +87,13 @@ func setup(seed_value: int = -1) -> Dictionary:
 		discard_pile.append(a)
 		discard_pile.append(b)
 		rounds.append([a, b])
-		_log("จั่วเลือกคนเริ่ม: %s ได้ %s, %s ได้ %s" % [Rules.PLAYER_NAMES[0], card_text(a), Rules.PLAYER_NAMES[1], card_text(b)])
+		_log("จั่วเลือกคนเริ่ม: %s ได้ %s, %s ได้ %s" % [names[0], card_text(a), names[1], card_text(b)])
 		if a.rank != b.rank:
 			var p1_higher: bool = a.rank > b.rank
 			current = 0 if p1_higher == Rules.HIGHER_CARD_STARTS else 1
 			break
 		_log("เสมอ! จั่วใหม่")
-	_log("%s ได้เริ่มก่อน" % Rules.PLAYER_NAMES[current])
+	_log("%s ได้เริ่มก่อน" % names[current])
 	start_turn()
 	return {"rounds": rounds, "first": current}
 
@@ -127,7 +141,7 @@ func start_turn() -> void:
 	phase = Phase.DISCARD
 	var n := refill_hand(current)
 	if n > 0:
-		_log("%s จั่วเพิ่ม %d ใบให้ครบมือ" % [Rules.PLAYER_NAMES[current], n])
+		_log("%s จั่วเพิ่ม %d ใบให้ครบมือ" % [names[current], n])
 
 
 ## ทิ้งไพ่บังคับตอนต้นเทิร์น แล้วจั่วใหม่
@@ -148,7 +162,7 @@ func discard_cards(indices: Array) -> bool:
 		discard_pile.append(c)
 		names.append(card_text(c))
 	refill_hand(current)
-	_log("%s ทิ้ง %s แล้วจั่วใหม่" % [Rules.PLAYER_NAMES[current], ", ".join(names)])
+	_log("%s ทิ้ง %s แล้วจั่วใหม่" % [names[current], ", ".join(names)])
 	phase = Phase.ATTACK
 	return true
 
@@ -165,7 +179,7 @@ static func card_values(rank: int) -> Array:
 
 ## วิเคราะห์ไพ่ 3 ใบ
 ## valid = โจมตีได้, values = ค่าที่ใช้จริงของแต่ละใบ, straight_redraw = เรียงแต่ไม่ลงท้าย 8/9 (ทิ้งจั่วใหม่ได้)
-static func evaluate(cards: Array) -> Dictionary:
+static func evaluate(cards: Array, dg: Array = Rules.VALID_LAST_DIGITS) -> Dictionary:
 	var r := {"valid": false, "sum": 0, "values": [], "flush_suit": -1, "straight": false,
 		"triple": false, "damage": 0, "self_heal": 0, "notes": [], "straight_redraw": false}
 	if cards.size() != Rules.ATTACK_CARDS:
@@ -200,7 +214,7 @@ static func evaluate(cards: Array) -> Dictionary:
 			for v1 in card_values(ranks[1]):
 				for v2 in card_values(ranks[2]):
 					var total: int = v0 + v1 + v2
-					if (total % 10) in Rules.VALID_LAST_DIGITS and total > best:
+					if (total % 10) in dg and total > best:
 						best = total
 						best_vals = [v0, v1, v2]
 		if best < 0:
@@ -251,13 +265,13 @@ static func explain(cards: Array, ev: Dictionary) -> String:
 
 
 ## ชุดไพ่เรียงที่ไม่ลงท้าย 8/9 (ทิ้งแล้วจั่วใหม่ได้)
-static func find_straight_redraws(hand: Array) -> Array:
+static func find_straight_redraws(hand: Array, dg: Array = Rules.VALID_LAST_DIGITS) -> Array:
 	var out: Array = []
 	var n := hand.size()
 	for a in n:
 		for b in range(a + 1, n):
 			for c in range(b + 1, n):
-				if evaluate([hand[a], hand[b], hand[c]]).straight_redraw:
+				if evaluate([hand[a], hand[b], hand[c]], dg).straight_redraw:
 					out.append([a, b, c])
 	return out
 
@@ -270,7 +284,7 @@ func redraw_straight(indices: Array) -> bool:
 	var cards: Array = []
 	for i in indices:
 		cards.append(hand[i])
-	if not evaluate(cards).straight_redraw:
+	if not evaluate(cards, digits[current]).straight_redraw:
 		return false
 	var sorted_idx := indices.duplicate()
 	sorted_idx.sort()
@@ -282,7 +296,7 @@ func redraw_straight(indices: Array) -> bool:
 	var t: Array = []
 	for c in cards:
 		t.append(card_text(c))
-	_log("%s ทิ้งไพ่เรียง %s (ไม่ลงท้าย 8/9) แล้วจั่วใหม่" % [Rules.PLAYER_NAMES[current], " ".join(t)])
+	_log("%s ทิ้งไพ่เรียง %s (ไม่ลงท้ายเลขของตัวเอง) แล้วจั่วใหม่" % [names[current], " ".join(t)])
 	straight_redraws += 1
 	return true
 
@@ -298,13 +312,13 @@ static func _is_straight(ranks: Array) -> bool:
 	return false
 
 
-static func find_valid_combos(hand: Array) -> Array:
+static func find_valid_combos(hand: Array, dg: Array = Rules.VALID_LAST_DIGITS) -> Array:
 	var out: Array = []
 	var n := hand.size()
 	for a in n:
 		for b in range(a + 1, n):
 			for c in range(b + 1, n):
-				if evaluate([hand[a], hand[b], hand[c]]).valid:
+				if evaluate([hand[a], hand[b], hand[c]], dg).valid:
 					out.append([a, b, c])
 	return out
 
@@ -318,7 +332,7 @@ func attack(indices: Array) -> Dictionary:
 	var cards: Array = []
 	for i in indices:
 		cards.append(hand[i])
-	var ev := evaluate(cards)
+	var ev := evaluate(cards, digits[current])
 	if not ev.valid:
 		return {}
 	var me := current
@@ -331,12 +345,12 @@ func attack(indices: Array) -> Dictionary:
 	var texts: Array = []
 	for c in cards:
 		texts.append(card_text(c))
-	_log("%s โจมตีด้วย %s → %s" % [Rules.PLAYER_NAMES[me], " ".join(texts), explain(cards, ev)])
+	_log("%s โจมตีด้วย %s → %s" % [names[me], " ".join(texts), explain(cards, ev)])
 	for n in ev.notes:
 		_log("  ✦ " + n)
 
 	hp[foe] = max(0, hp[foe] - ev.damage)
-	_log("  %s โดน %d ดาเมจ (เหลือ %d)" % [Rules.PLAYER_NAMES[foe], ev.damage, hp[foe]])
+	_log("  %s โดน %d ดาเมจ (เหลือ %d)" % [names[foe], ev.damage, hp[foe]])
 	discard_pile.append_array(cards)
 	last_played = cards
 
@@ -347,7 +361,7 @@ func attack(indices: Array) -> Dictionary:
 		winner = me
 		phase = Phase.GAME_OVER
 		result.game_over = true
-		_log("★ %s ชนะ!" % Rules.PLAYER_NAMES[me])
+		_log("★ %s ชนะ!" % names[me])
 		return result
 
 	if ev.self_heal > 0:
@@ -356,7 +370,7 @@ func attack(indices: Array) -> Dictionary:
 		if Rules.MAX_HP > 0:
 			hp[me] = min(Rules.MAX_HP, hp[me])
 		result.healed = hp[me] - before
-		_log("  %s ฟื้นเลือด +%d (เป็น %d)" % [Rules.PLAYER_NAMES[me], result.healed, hp[me]])
+		_log("  %s ฟื้นเลือด +%d (เป็น %d)" % [names[me], result.healed, hp[me]])
 
 	# ขั้นตอนหลังโจมตี (บางขั้นอาจต้องให้ผู้โจมตีเลือก)
 	steps.clear()
@@ -422,7 +436,7 @@ func _advance() -> void:
 			"refill_foe":
 				var n := refill_hand(foe)
 				if n > 0:
-					_log("  %s จั่วเพิ่ม %d ใบให้ครบ %d" % [Rules.PLAYER_NAMES[foe], n, Rules.HAND_SIZE])
+					_log("  %s จั่วเพิ่ม %d ใบให้ครบ %d" % [names[foe], n, Rules.HAND_SIZE])
 				steps.pop_front()
 			"refill_me":
 				refill_hand(me)
@@ -457,7 +471,7 @@ func _apply_choice(kind: String, card: Dictionary) -> void:
 		"club":
 			hands[foe].erase(card)
 			discard_pile.append(card)
-			_log("  ดอกจิก: ทิ้ง %s ของ %s" % [card_text(card), Rules.PLAYER_NAMES[foe]])
+			_log("  ดอกจิก: ทิ้ง %s ของ %s" % [card_text(card), names[foe]])
 		"diamond_hand":
 			_diamond_low = card
 		"diamond_take":
@@ -483,13 +497,13 @@ func _extreme_cards(arr: Array, highest: bool) -> Array:
 
 ## ไม่มีชุดที่โจมตีได้: ทิ้งทั้งมือ จั่วใหม่ และข้ามเทิร์น
 func give_up_hand() -> bool:
-	if phase != Phase.ATTACK or not find_valid_combos(hands[current]).is_empty():
+	if phase != Phase.ATTACK or not find_valid_combos(hands[current], digits[current]).is_empty():
 		return false
 	skips[current] += 1
 	discard_pile.append_array(hands[current])
 	hands[current] = []
 	refill_hand(current)
-	_log("%s ไม่มีชุดโจมตี! ทิ้งทั้งมือ จั่วใหม่ 7 ใบ และข้ามเทิร์น" % Rules.PLAYER_NAMES[current])
+	_log("%s ไม่มีชุดโจมตี! ทิ้งทั้งมือ จั่วใหม่ 7 ใบ และข้ามเทิร์น" % names[current])
 	end_turn()
 	return true
 

@@ -61,6 +61,12 @@ var confirm_layer: Control
 var confirm_text: RichTextLabel
 var rules_layer: Control
 var pending_redraw: Array = []
+var select_layer: Control
+var select_title: Label
+var digit_labels: Array = []
+var start_name_labels: Array = []
+var chosen_classes: Array = ["knight", "mage"]
+signal class_picked(id: String)
 
 const RULES_TEXT := """[b][color=#f0b429]เป้าหมาย[/color][/b]
 ทำให้เลือดศัตรู (เริ่ม 300) หมดก่อน
@@ -71,19 +77,22 @@ const RULES_TEXT := """[b][color=#f0b429]เป้าหมาย[/color][/b]
 [b][color=#f0b429]ในเทิร์นของเรา[/color][/b]
 1) ทิ้ง 2 ใบ (บังคับ) แล้วจั่วใหม่ให้ครบ 7
 2) เลือก 3 ใบเพื่อโจมตี
-    • ผลรวมลงท้ายด้วย 8 หรือ 9 → ดาเมจ = ผลรวม
-    • [b]ตอง[/b] (เลขเดียวกัน 3 ใบ) → โจมตีได้ทันทีแม้ไม่ลงท้าย 8/9
+    • ผลรวมลงท้ายด้วย [b]เลขของอาชีพตัวเอง[/b] (ดูตารางด้านล่าง) → ดาเมจ = ผลรวม
+    • [b]ตอง[/b] (เลขเดียวกัน 3 ใบ) → โจมตีได้ทันทีแม้ไม่ลงท้ายเลขของตัวเอง
         ดาเมจ = 30 + ค่าไพ่ (AAA = 31, 222 = 32 … 10 10 10 = 40, JJJ = 41, QQQ = 42, KKK = 43)
     • [b]เรียง[/b] (เช่น 5-6-7, A-2-3 แต่ Q-K-A ไม่นับ)
-        ลงท้าย 8/9 → โจมตีได้ และเลือด +5
-        ไม่ลงท้าย 8/9 → ทิ้ง 3 ใบนั้นแล้วจั่วใหม่ได้ ไม่เสียเทิร์น (มีถามยืนยันก่อน)
+        ลงท้ายเลขของตัวเอง → โจมตีได้ และเลือด +5
+        ไม่ลงท้ายเลขของตัวเอง → ทิ้ง 3 ใบนั้นแล้วจั่วใหม่ได้ ไม่เสียเทิร์น (มีถามยืนยันก่อน)
     • ไม่มีชุดไหนใช้ได้เลย → ทิ้งทั้งมือ จั่วใหม่ 7 ใบ และข้ามเทิร์น
 3) ไพ่ 3 ใบที่ใช้โจมตีลงกองทิ้ง แล้วจั่วให้ครบ 7
 
 [b][color=#f0b429]ค่าของไพ่[/color][/b]
 2–10 = ตามหน้าไพ่    A = 1, 2 หรือ 3    J = 10 หรือ 11    Q = 10 หรือ 12    K = 10 หรือ 13
-เกมเลือกค่าที่ทำให้ลงท้าย 8/9 ให้อัตโนมัติ ถ้าได้หลายแบบจะเลือกผลรวมที่มากที่สุด
-ตัวอย่าง: K K 9 → 10 + 10 + 9 = 29
+เกมเลือกค่าที่ทำให้ลงท้ายเลขของอาชีพให้อัตโนมัติ ถ้าได้หลายแบบจะเลือกผลรวมที่มากที่สุด
+ตัวอย่าง (จอมเวท ลงท้าย 8/9): K K 9 → 10 + 10 + 9 = 29
+
+[b][color=#f0b429]อาชีพและเลขลงท้าย[/color][/b]
+นักฆ่า 0, 1    นักรบ 1, 2    อัศวิน 3, 4    นักบวช 5, 6    นักธนู 7, 8    จอมเวท 8, 9
 
 [b][color=#f0b429]ดอกเดียวกันทั้ง 3 ใบ[/color][/b]
 ♠ โพธิ์ดำ: ดาเมจ +10% (ปัดขึ้น)
@@ -111,6 +120,7 @@ func _ready() -> void:
 	_build_start()
 	_build_pile_view()
 	_build_choice()
+	_build_select()
 	_build_confirm()
 	_build_rules()
 	_build_game_over()
@@ -244,8 +254,8 @@ func _build_game_ui() -> void:
 
 		name_labels.append(_label(game_root, Rules.PLAYER_NAMES[p], info_pos[p], 20, true))
 		var bar := ProgressBar.new()
-		bar.position = info_pos[p] + Vector2(170, 8)
-		bar.size = Vector2(320, 22)
+		bar.position = info_pos[p] + Vector2(215, 8)
+		bar.size = Vector2(260, 22)
 		bar.show_percentage = false
 		bar.max_value = Rules.START_HP
 		var bg := StyleBoxFlat.new()
@@ -260,7 +270,10 @@ func _build_game_ui() -> void:
 		bar.add_theme_stylebox_override("fill", fg)
 		game_root.add_child(bar)
 		hp_bars.append(bar)
-		hp_labels.append(_label(game_root, "", info_pos[p] + Vector2(500, 2), 20, true))
+		hp_labels.append(_label(game_root, "", info_pos[p] + Vector2(485, 2), 20, true))
+		var dl := _label(game_root, "", info_pos[p] + Vector2(590, 4), 17, true)
+		dl.add_theme_color_override("font_color", C_GOLD)
+		digit_labels.append(dl)
 
 		var hr := Control.new()
 		hr.position = Vector2(205, hand_y[p])
@@ -360,14 +373,13 @@ func _build_menu() -> void:
 	menu_layer.add_child(panel)
 	var title := _centered_label(panel, "CARD BATTLE", 16, 800, 52)
 	title.add_theme_color_override("font_color", C_GOLD)
-	_centered_label(panel, "อัศวิน  ปะทะ  จอมเวท", 92, 800, 24)
-	for i in 2:
+	_centered_label(panel, "เลือก 1 ใน 6 อาชีพ แล้วมาประลองกัน", 86, 800, 22)
+	for i in Rules.CLASSES.size():
 		var ch := Fighter.new()
-		ch.kind = ["knight", "mage"][i]
-		ch.facing = 1.0 if i == 0 else -1.0
-		ch.position = Vector2(70 + i * 490, 96)
-		ch.size = Vector2(170, 170)
-		ch.is_turn = true
+		ch.kind = Rules.CLASSES[i].id
+		ch.facing = 1.0 if i < 3 else -1.0
+		ch.position = Vector2(28 + i * 124, 124)
+		ch.size = Vector2(124, 124)
 		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(ch)
 	var rules := RichTextLabel.new()
@@ -377,9 +389,9 @@ func _build_menu() -> void:
 	rules.add_theme_font_size_override("normal_font_size", 16)
 	rules.add_theme_font_override("bold_font", font_bold)
 	rules.text = ("[b][color=#f0b429]วิธีเล่นแบบย่อ[/color][/b]\n"
-		+ "• ทุกเทิร์น: ทิ้ง 2 ใบ (บังคับ) จั่วใหม่ แล้วเลือก 3 ใบที่ผลรวมลงท้ายด้วย 8 หรือ 9 เพื่อโจมตี\n"
+		+ "• ทุกเทิร์น: ทิ้ง 2 ใบ (บังคับ) จั่วใหม่ แล้วเลือก 3 ใบที่ผลรวมลงท้ายด้วยเลขของอาชีพตัวเอง เพื่อโจมตี\n"
 		+ "• A = 1/2/3, J = 10/11, Q = 10/12, K = 10/13 เกมเลือกค่าที่ดีที่สุดให้เอง\n"
-		+ "• ตอง โจมตีได้ทันที แรง 30 + ค่าไพ่   • เรียงลงท้าย 8/9 เลือด +5 ถ้าไม่ได้ ทิ้งจั่วใหม่ได้\n"
+		+ "• ตอง โจมตีได้ทันที แรง 30 + ค่าไพ่   • เรียงที่ใช้ได้ เลือด +5 ถ้าใช้ไม่ได้ ทิ้งจั่วใหม่ได้\n"
 		+ "• ดอกเดียวกัน 3 ใบ: ♠ ดาเมจ +10%   ♥ ฮีล 15%   ♣ ทิ้งไพ่สูงสุดศัตรู 2 ใบ   ♦ แลกไพ่กับกองทิ้ง\n"
 		+ "• ใครเลือด 300 หมดก่อนแพ้!   [color=#9aa0b8](อ่านกติกาเต็มได้ที่ปุ่ม กติกา)[/color]")
 	panel.add_child(rules)
@@ -399,9 +411,10 @@ func _build_start() -> void:
 	_centered_label(panel, "ใครได้แต้มสูงกว่าเริ่มก่อน (A=1 … K=13) ถ้าเสมอจับใหม่", 62, 800, 17, false).add_theme_color_override("font_color", C_MUTED)
 	for p in 2:
 		var x := 130.0 + p * 360.0
-		var nm := _label(panel, Rules.PLAYER_NAMES[p], Vector2(x, 104), 22, true)
-		nm.size = Vector2(180, 34)
+		var nm := _label(panel, Rules.PLAYER_NAMES[p], Vector2(x - 20, 104), 22, true)
+		nm.size = Vector2(220, 34)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		start_name_labels.append(nm)
 		var v := CardView.new()
 		v.position = Vector2(x + 31, 146)
 		v.size = Vector2(118, 167)
@@ -482,6 +495,47 @@ func _build_choice() -> void:
 	choice_layer.visible = false
 
 
+func _build_select() -> void:
+	select_layer = _overlay()
+	var panel := Panel.new()
+	panel.position = Vector2(80, 24)
+	panel.size = Vector2(1120, 672)
+	select_layer.add_child(panel)
+	select_title = _centered_label(panel, "", 12, 1120, 28)
+	select_title.add_theme_color_override("font_color", C_GOLD)
+	_centered_label(panel, "แต่ละอาชีพโจมตีได้เมื่อผลรวม 3 ใบลงท้ายด้วยเลขของตัวเอง", 56, 1120, 17, false).add_theme_color_override("font_color", C_MUTED)
+	for i in Rules.CLASSES.size():
+		var c: Dictionary = Rules.CLASSES[i]
+		var b := Button.new()
+		b.position = Vector2(40 + (i % 3) * 352, 96 + int(i / 3) * 282)
+		b.size = Vector2(336, 268)
+		_style_button(b, "blue", 18)
+		var n := _btn_style(Color("#1d2240"), Color("#3c4a80"), 2)
+		var h := _btn_style(Color("#27305a"), C_GOLD, 3)
+		b.add_theme_stylebox_override("normal", n)
+		b.add_theme_stylebox_override("hover", h)
+		b.add_theme_stylebox_override("pressed", h)
+		b.pressed.connect(func(): class_picked.emit(c.id))
+		panel.add_child(b)
+		var ch := Fighter.new()
+		ch.kind = c.id
+		ch.facing = 1.0
+		ch.position = Vector2(88, 4)
+		ch.size = Vector2(160, 160)
+		ch.is_turn = true
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ch)
+		var nm := _centered_label(b, c.name, 164, 336, 24)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dg := _centered_label(b, "ลงท้าย %s" % Rules.digits_text(c.digits), 200, 336, 20)
+		dg.add_theme_color_override("font_color", C_GOLD)
+		dg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ds := _centered_label(b, c.desc, 232, 336, 15, false)
+		ds.add_theme_color_override("font_color", C_MUTED)
+		ds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	select_layer.visible = false
+
+
 func _build_confirm() -> void:
 	confirm_layer = _overlay()
 	var panel := Panel.new()
@@ -531,24 +585,49 @@ func _build_game_over() -> void:
 	over_layer.add_child(panel)
 	over_title = _centered_label(panel, "", 40, 500, 40)
 	over_title.add_theme_color_override("font_color", C_GOLD)
-	_button(panel, "เล่นอีกครั้ง", Rect2(40, 160, 200, 62), func(): _start_game(vs_bot), "gold", 22)
+	_button(panel, "เล่นอีกครั้ง", Rect2(40, 160, 200, 62), func(): _begin_game(chosen_classes), "gold", 22)
 	_button(panel, "กลับเมนู", Rect2(260, 160, 200, 62), _on_menu, "blue", 22)
 	over_layer.visible = false
 
 
 # ================= เริ่มเกมทีละขั้น =================
+## เลือกโหมด -> เลือกอาชีพ -> เริ่มเกม
 func _start_game(bot: bool) -> void:
 	vs_bot = bot
+	menu_layer.visible = false
+	over_layer.visible = false
+	select_title.text = "ผู้เล่น 1 เลือกอาชีพ" if not bot else "เลือกอาชีพของคุณ"
+	select_layer.visible = true
+	var c0: String = await class_picked
+	var c1: String
+	if bot:
+		var others: Array = Rules.CLASSES.map(func(c): return c.id).filter(func(i): return i != c0)
+		c1 = others[randi() % others.size()]
+	else:
+		select_title.text = "ผู้เล่น 2 เลือกอาชีพ"
+		c1 = await class_picked
+	select_layer.visible = false
+	_begin_game([c0, c1])
+
+
+func _begin_game(cls: Array) -> void:
+	chosen_classes = cls
+	var bot := vs_bot
 	gs = GameState.new()
+	gs.set_classes(cls[0], cls[1])
 	var my_gs := gs
 	var setup := gs.setup()
+	for p in 2:
+		characters[p].kind = cls[p]
+		start_name_labels[p].text = gs.names[p]
+		digit_labels[p].text = "ลงท้าย %s" % Rules.digits_text(gs.digits[p])
 	selected.clear()
 	hint_combo.clear()
 	new_cards.clear()
 	bot_msg = ""
 	last_action = ""
-	name_labels[0].text = Rules.PLAYER_NAMES[0] + (" (คุณ)" if bot else " (P1)")
-	name_labels[1].text = Rules.PLAYER_NAMES[1] + (" (บอท)" if bot else " (P2)")
+	name_labels[0].text = gs.names[0] + (" (คุณ)" if bot else " (P1)")
+	name_labels[1].text = gs.names[1] + (" (บอท)" if bot else " (P2)")
 	for ch in characters:
 		ch.mood = Fighter.Mood.IDLE
 	menu_layer.visible = false
@@ -598,7 +677,7 @@ func _start_game(bot: bool) -> void:
 		else:
 			var first: int = setup.first
 			start_result.text = "[center][b][color=#f0b429]%s เริ่มก่อน![/color][/b]  เพราะ %d มากกว่า %d\n[color=#9aa0b8]ไพ่ที่จับทั้ง 2 ใบลงกองทิ้ง[/color][/center]" % [
-				Rules.PLAYER_NAMES[first], max(a, b), min(a, b)]
+				gs.names[first], max(a, b), min(a, b)]
 	if gs != my_gs:
 		return
 	start_btn.visible = true
@@ -618,7 +697,7 @@ func _next_turn() -> void:
 	_refresh()
 	if gs.phase == GameState.Phase.GAME_OVER:
 		return
-	var who: String = Rules.PLAYER_NAMES[gs.current]
+	var who: String = gs.names[gs.current]
 	_show_banner("เทิร์นของ%s" % who + (" (บอท)" if not _is_human_turn() else ""))
 	_maybe_bot()
 
@@ -698,10 +777,10 @@ func _update_info() -> void:
 		hint_btn.disabled = true
 		giveup_btn.disabled = true
 		return
-	var who: String = Rules.PLAYER_NAMES[gs.current]
+	var who: String = gs.names[gs.current]
 	var t := ""
 	if gs.phase == GameState.Phase.GAME_OVER:
-		info.text = "[b]จบเกม![/b] %s ชนะ!" % Rules.PLAYER_NAMES[gs.winner]
+		info.text = "[b]จบเกม![/b] %s ชนะ!" % gs.names[gs.winner]
 		action_btn.disabled = true
 		hint_btn.disabled = true
 		giveup_btn.disabled = true
@@ -713,13 +792,13 @@ func _update_info() -> void:
 	elif gs.phase == GameState.Phase.DISCARD:
 		t += "[b]ขั้นที่ 1:[/b] เลือกไพ่ %d ใบเพื่อทิ้ง (บังคับ) แล้วกดปุ่ม [b]ทิ้ง[/b]\nเลือกแล้ว %d/%d" % [Rules.DISCARD_PER_TURN, selected.size(), Rules.DISCARD_PER_TURN]
 	elif gs.phase == GameState.Phase.ATTACK:
-		var combos := GameState.find_valid_combos(gs.hands[gs.current])
+		var combos := GameState.find_valid_combos(gs.hands[gs.current], gs.digits[gs.current])
 		if not new_cards.is_empty():
 			var nt: Array = []
 			for c in new_cards:
 				nt.append(GameState.card_text(c))
 			t += "[color=#9aa0b8]จั่วได้: %s[/color]\n" % ", ".join(nt)
-		var straights := GameState.find_straight_redraws(gs.hands[gs.current])
+		var straights := GameState.find_straight_redraws(gs.hands[gs.current], gs.digits[gs.current])
 		if combos.is_empty():
 			t += "[color=#ff7b7b]ไม่มีชุดไหนโจมตีได้เลย[/color]\n"
 			if not straights.is_empty():
@@ -727,12 +806,12 @@ func _update_info() -> void:
 			else:
 				t += "ต้องกด [b]ทิ้งทั้งมือ[/b] จั่วใหม่และข้ามเทิร์น"
 		else:
-			t += "[b]ขั้นที่ 2:[/b] เลือก 3 ใบโจมตี: ลงท้าย 8/9, ตอง หรือเรียง (มี %d ชุดที่ทำได้)\n" % combos.size()
+			t += "[b]ขั้นที่ 2:[/b] เลือก 3 ใบโจมตี: ลงท้าย %s, ตอง หรือเรียง (มี %d ชุดที่ทำได้)\n" % [Rules.digits_text(gs.digits[gs.current]), combos.size()]
 		if selected.size() == 3:
 			var cards: Array = []
 			for i in selected:
 				cards.append(gs.hands[gs.current][i])
-			var ev := GameState.evaluate(cards)
+			var ev := GameState.evaluate(cards, gs.digits[gs.current])
 			if ev.valid:
 				t += "[color=#5ee0a0]%s ✔ ดาเมจ [b]%d[/b][/color]" % [GameState.explain(cards, ev), ev.damage]
 				if ev.self_heal > 0:
@@ -740,9 +819,9 @@ func _update_info() -> void:
 				for n in ev.notes:
 					t += "\n✦ " + n
 			elif ev.straight_redraw:
-				t += "[color=#ffcf5a]ไพ่เรียงแต่ลงท้าย 8/9 ไม่ได้ (รวม %d)[/color]\nกด [b]ทิ้งเรียง จั่วใหม่[/b] เพื่อทิ้ง 3 ใบนี้แล้วจั่วใหม่ ไม่เสียเทิร์น" % ev.sum
+				t += "[color=#ffcf5a]ไพ่เรียงแต่ลงท้าย %s ไม่ได้ (รวม %d)[/color]\nกด [b]ทิ้งเรียง จั่วใหม่[/b] เพื่อทิ้ง 3 ใบนี้แล้วจั่วใหม่ ไม่เสียเทิร์น" % [Rules.digits_text(gs.digits[gs.current]), ev.sum]
 			else:
-				t += "[color=#ff7b7b]รวม %d ✘ ลงท้าย 8/9 ไม่ได้ ไม่ใช่ตองหรือเรียง[/color]" % ev.sum
+				t += "[color=#ff7b7b]รวม %d ✘ ลงท้าย %s ไม่ได้ ไม่ใช่ตองหรือเรียง[/color]" % [ev.sum, Rules.digits_text(gs.digits[gs.current])]
 		elif not combos.is_empty():
 			t += "เลือกแล้ว %d/3" % selected.size()
 	if last_action != "" and gs.phase == GameState.Phase.DISCARD:
@@ -757,14 +836,14 @@ func _update_info() -> void:
 		var cs: Array = []
 		for i in selected:
 			cs.append(gs.hands[gs.current][i])
-		var e2 := GameState.evaluate(cs)
+		var e2 := GameState.evaluate(cs, gs.digits[gs.current])
 		can_act = e2.valid or e2.straight_redraw
 		if e2.straight_redraw:
 			action_btn.text = "ทิ้งเรียง จั่วใหม่"
 	action_btn.disabled = not can_act
 	hint_btn.disabled = not (human and gs.phase == GameState.Phase.ATTACK)
 	giveup_btn.disabled = not (human and gs.phase == GameState.Phase.ATTACK
-		and GameState.find_valid_combos(gs.hands[gs.current]).is_empty())
+		and GameState.find_valid_combos(gs.hands[gs.current], gs.digits[gs.current]).is_empty())
 
 
 # ================= การกระทำ =================
@@ -784,9 +863,9 @@ func _on_card_clicked(v: CardView) -> void:
 
 
 func _on_hint() -> void:
-	var b := Bot.best_attack(gs.hands[gs.current])
+	var b := Bot.best_attack(gs.hands[gs.current], gs.digits[gs.current])
 	if b.is_empty():
-		var st := GameState.find_straight_redraws(gs.hands[gs.current])
+		var st := GameState.find_straight_redraws(gs.hands[gs.current], gs.digits[gs.current])
 		if not st.is_empty():
 			b = st[0]
 	hint_combo = b
@@ -803,7 +882,7 @@ func _on_action() -> void:
 		var cs: Array = []
 		for i in selected:
 			cs.append(gs.hands[gs.current][i])
-		if GameState.evaluate(cs).straight_redraw:
+		if GameState.evaluate(cs, gs.digits[gs.current]).straight_redraw:
 			_ask_redraw(selected.duplicate())
 		else:
 			_do_attack(selected.duplicate())
@@ -858,7 +937,7 @@ func _do_giveup() -> void:
 	var p := gs.current
 	var my_gs := gs
 	if gs.give_up_hand():
-		last_action = "%s ไม่มีชุดโจมตี ทิ้งทั้งมือและข้ามเทิร์น" % Rules.PLAYER_NAMES[p]
+		last_action = "%s ไม่มีชุดโจมตี ทิ้งทั้งมือและข้ามเทิร์น" % gs.names[p]
 		characters[p].set_mood(Fighter.Mood.SAD, 1.5)
 		_float_text(p, "ข้ามเทิร์น", Color("#b8bdd6"))
 		selected.clear()
@@ -882,7 +961,7 @@ func _do_attack(idx: Array) -> void:
 	var ct: Array = []
 	for c in res.cards:
 		ct.append(GameState.card_text(c))
-	last_action = "%s โจมตีด้วย %s (%s) ดาเมจ %d" % [Rules.PLAYER_NAMES[me], " ".join(ct), GameState.explain(res.cards, res.eval), res.damage]
+	last_action = "%s โจมตีด้วย %s (%s) ดาเมจ %d" % [gs.names[me], " ".join(ct), GameState.explain(res.cards, res.eval), res.damage]
 	if res.healed > 0:
 		last_action += " ฮีล +%d" % res.healed
 	busy = true
@@ -891,7 +970,13 @@ func _do_attack(idx: Array) -> void:
 	new_cards.clear()
 	_refresh()
 	characters[me].do_attack()
-	await get_tree().create_timer(0.2).timeout
+	var fx_kind: String = Rules.class_by_id(gs.classes[me]).fx
+	var fx := AttackFx.new()
+	game_root.add_child(fx)
+	var a_ch: Control = characters[me]
+	var d_ch: Control = characters[foe]
+	fx.play(fx_kind, a_ch.position + a_ch.size * Vector2(0.6, 0.5), d_ch.position + d_ch.size * Vector2(0.5, 0.55))
+	await get_tree().create_timer(AttackFx.impact_time(fx_kind)).timeout
 	characters[foe].hurt()
 	_float_text(foe, "-%d" % res.damage, Color("#ff4d4d"), 46)
 	if res.eval.flush_suit != -1:
@@ -908,7 +993,7 @@ func _do_attack(idx: Array) -> void:
 		characters[me].set_mood(Fighter.Mood.HAPPY, 9999)
 		characters[foe].set_mood(Fighter.Mood.SAD, 9999)
 		_refresh()
-		over_title.text = "%s ชนะ!" % Rules.PLAYER_NAMES[me]
+		over_title.text = "%s ชนะ!" % gs.names[me]
 		over_layer.visible = true
 		return
 	_refresh()
@@ -934,7 +1019,7 @@ func _handle_choice() -> void:
 		gs.choose(pick)
 		_handle_choice()
 		return
-	choice_title.text = "%s: %s" % [Rules.PLAYER_NAMES[gs.current], gs.pending_choice.prompt]
+	choice_title.text = "%s: %s" % [gs.names[gs.current], gs.pending_choice.prompt]
 	for c in choice_row.get_children():
 		c.queue_free()
 	for card in gs.pending_choice.cards:
@@ -961,7 +1046,7 @@ func _maybe_bot() -> void:
 	if gs != my_gs:
 		return
 	# ขั้นที่ 1: เลือกทิ้ง
-	var discard := Bot.choose_discard(gs.hands[1])
+	var discard := Bot.choose_discard(gs.hands[1], gs.digits[1])
 	selected = discard.duplicate()
 	bot_msg = "[b]ขั้นที่ 1:[/b] เลือกทิ้ง [b]%s[/b]\n[color=#9aa0b8](เก็บใบที่รวมโจมตีได้ดีไว้)[/color]" % _cards_text(discard)
 	_refresh()
@@ -978,13 +1063,13 @@ func _maybe_bot() -> void:
 	if gs != my_gs:
 		return
 	# ขั้นที่ 2: เลือกโจมตี (ถ้าไม่มีชุดแต่มีไพ่เรียง ทิ้งเรียงแล้วจั่วใหม่)
-	var combo := Bot.best_attack(gs.hands[1])
+	var combo := Bot.best_attack(gs.hands[1], gs.digits[1])
 	while combo.is_empty():
-		var st := GameState.find_straight_redraws(gs.hands[1])
+		var st := GameState.find_straight_redraws(gs.hands[1], gs.digits[1])
 		if st.is_empty():
 			break
 		selected = st[0].duplicate()
-		bot_msg = "ไม่มีชุดโจมตี แต่มีไพ่เรียง [b]%s[/b]\nที่ลงท้าย 8/9 ไม่ได้ → ทิ้งแล้วจั่วใหม่ (ไม่เสียเทิร์น)" % _cards_text(st[0])
+		bot_msg = "ไม่มีชุดโจมตี แต่มีไพ่เรียง [b]%s[/b]\nที่ลงท้ายเลขของตัวเองไม่ได้ → ทิ้งแล้วจั่วใหม่ (ไม่เสียเทิร์น)" % _cards_text(st[0])
 		_refresh()
 		await get_tree().create_timer(BOT_STEP).timeout
 		if gs != my_gs:
@@ -998,9 +1083,9 @@ func _maybe_bot() -> void:
 		await get_tree().create_timer(BOT_STEP).timeout
 		if gs != my_gs:
 			return
-		combo = Bot.best_attack(gs.hands[1])
+		combo = Bot.best_attack(gs.hands[1], gs.digits[1])
 	if combo.is_empty():
-		bot_msg = "[color=#ff7b7b]ไม่มีชุดไหนรวมได้ลงท้าย 8 หรือ 9[/color]\nต้องทิ้งทั้งมือ จั่วใหม่ และข้ามเทิร์น"
+		bot_msg = "[color=#ff7b7b]ไม่มีชุดไหนรวมได้ลงท้าย %s[/color]" % Rules.digits_text(gs.digits[1]) + "\nต้องทิ้งทั้งมือ จั่วใหม่ และข้ามเทิร์น"
 		_refresh()
 		await get_tree().create_timer(BOT_STEP).timeout
 		if gs != my_gs:
@@ -1011,7 +1096,7 @@ func _maybe_bot() -> void:
 	var cards: Array = []
 	for i in combo:
 		cards.append(gs.hands[1][i])
-	var ev := GameState.evaluate(cards)
+	var ev := GameState.evaluate(cards, gs.digits[gs.current])
 	selected = combo.duplicate()
 	bot_msg = "[b]ขั้นที่ 2:[/b] โจมตีด้วย [b]%s[/b]\n%s → ดาเมจ [b]%d[/b]" % [
 		_cards_text(combo), GameState.explain(cards, ev), ev.damage]
@@ -1049,6 +1134,7 @@ func _on_menu() -> void:
 	start_layer.visible = false
 	pile_layer.visible = false
 	confirm_layer.visible = false
+	select_layer.visible = false
 	menu_layer.visible = true
 	gs = GameState.new()
 	gs.setup()
