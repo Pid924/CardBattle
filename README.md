@@ -27,4 +27,8 @@
 - `tests/test_logic.gd` — ทดสอบกติกา + จำลองบอทปะทะบอท 2,000 เกม
   รัน: `godot --headless --script res://tests/test_logic.gd`
 
-ฟอนต์ Kanit (SIL Open Font License, ดู `assets/fonts/OFL.txt`)
+ฟอนต์ Kanit (SIL Open Font License, ดู `assets/fonts/OFL.txt`) และสัญลักษณ์ไพ่จาก DejaVu Sans (ดู `assets/fonts/DejaVu-LICENSE.txt`)
+
+## เล่นบนเว็บ
+เล่นได้ที่ https://pid924.github.io/CardBattle/
+export ใหม่: ติดตั้ง export template ของ Godot 4.3 แล้วรัน `godot --headless --export-release "Web" build/web/index.html` จากนั้นนำไฟล์ใน `build/web` ไปไว้ที่ branch `gh-pages`

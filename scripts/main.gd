@@ -12,6 +12,7 @@ var selected: Array = []
 var hint_combo: Array = []
 
 var font_bold: Font
+var font_regular: Font
 var characters: Array = []
 var name_labels: Array = []
 var hp_bars: Array = []
@@ -36,7 +37,12 @@ var game_root: Control
 
 
 func _ready() -> void:
+	# ฟอนต์สัญลักษณ์สำรอง (♠♥♣♦ ฯลฯ) ใช้ได้ทั้งบนเครื่องและบนเว็บ
+	var symbols: Font = load("res://assets/fonts/SymbolsSubset.ttf")
+	font_regular = load("res://assets/fonts/Kanit-Regular.ttf")
+	font_regular.fallbacks = [symbols]
 	font_bold = load("res://assets/fonts/Kanit-Bold.ttf")
+	font_bold.fallbacks = [symbols]
 	theme = _make_theme()
 	_build_game_ui()
 	_build_menu()
@@ -49,6 +55,7 @@ func _ready() -> void:
 # ================= สร้าง UI =================
 func _make_theme() -> Theme:
 	var th := Theme.new()
+	th.default_font = font_regular
 	th.default_font_size = 18
 	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var sb := StyleBoxFlat.new()
